@@ -3,6 +3,11 @@
 - **Location**: [Insert location of test day]
 - **Date**: [Insert date of test day]
 - **Supervisor**: [Who concluded testing successful]
+- **Feature Set**: [Link to feature set on notion]
+
+## Adjustments to the feature set
+
+<!-- Document any tests or methodologies that were adjusted from what is specified in the feature set. -->
 
 ## Test Results
 
