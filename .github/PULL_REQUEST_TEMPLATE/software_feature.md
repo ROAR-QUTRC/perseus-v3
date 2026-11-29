@@ -1,14 +1,19 @@
 ## Feature Name
+
 <!-- Name of the feature listed in notion -->
 
 ## List of Changes
+
 <!-- List out the major changes made in this PR -->
-- 
+
+-
 
 ## Description (Optional)
+
 <!-- Additional comments relating to the changes made for this feature. Do not reiterate what is in notion -->
 
 ## Testing Steps
+
 <!-- Provide steps to test the changes made in this PR -->
 
 ## Type of change
@@ -29,4 +34,3 @@
 - [ ] No warnings or errors are present in the build
 
 ## Screenshots (Optional)
-
