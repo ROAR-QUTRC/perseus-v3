@@ -53,7 +53,7 @@ class KeyboardTeleop(Node):
         )
 
         self.mode = "twist"
-        self.frame_id = "plate"
+        self.frame_id = "shoulder_base"
         self.selected_joint = 2
         # 1-3 jog through servo; 4-5 are outside its group and go direct.
         self.joint_names: List[str] = [

@@ -74,7 +74,7 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "command_frame",
-                default_value="plate",
+                default_value="shoulder_base",
                 description="Frame used for Cartesian Servo commands",
             ),
             DeclareLaunchArgument(

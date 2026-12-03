@@ -7,7 +7,7 @@ scale:
 # Frame configuration
 # Command frame comes from the message header; planning frame from the SRDF.
 move_group_name: arm
-apply_twist_commands_about_ee_frame: false
+apply_twist_commands_about_ee_frame: true
 # Topics
 joint_command_in_topic: "~/delta_joint_cmds"
 cartesian_command_in_topic: "~/delta_twist_cmds"
@@ -28,9 +28,10 @@ check_collisions: true
 collision_check_rate: 10.0
 self_collision_proximity_threshold: 0.02
 scene_collision_proximity_threshold: 0.05
-# Singularity handling
-lower_singularity_threshold: 40.0
-hard_stop_singularity_threshold: 200.0
+# Singularity handling: condition number of the translational Jacobian (local
+# moveit_servo patch). 15 is about 0.45 rad of elbow from straight, 35 about 0.19.
+lower_singularity_threshold: 15.0
+hard_stop_singularity_threshold: 35.0
 leaving_singularity_threshold_multiplier: 15.0
 # Joint limit margins
 joint_limit_margins: [0.1, 0.1, 0.1]

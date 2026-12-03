@@ -6,6 +6,7 @@ Payload-specific nodes for Perseus: `*_driver` nodes talk to hardware, `*_contro
 
 ```bash
 ros2 launch payloads servo_sim.launch.py        # mock hardware + RViz
+ros2 launch payloads servo_sim.launch.py use_mock_hardware:=false mock_servo_ids:=4,5,6   # real servos 1-3, keyboard teleop
 ros2 launch payloads arm_hardware.launch.py     # real servos 1-3, wrist and gripper mocked, DualSense teleop
 ros2 launch payloads dynamixel_test.launch.py   # bus + ros2_control only, no MoveIt
 ros2 run payloads keyboard_control              # keyboard teleop, second shell

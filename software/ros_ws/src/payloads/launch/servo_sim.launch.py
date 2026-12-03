@@ -399,6 +399,8 @@ def generate_launch_description():
         executable="rviz2",
         name="rviz2",
         output="log",
+        # Ogre renders through GLX, so RViz needs an X11 (or XWayland) window.
+        additional_env={"QT_QPA_PLATFORM": "xcb"},
         arguments=["-d", rviz_config_file],
         parameters=[
             robot_description,

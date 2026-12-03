@@ -100,7 +100,7 @@
                     <offset>0.0</offset>
                 </joint>
                 <actuator name="elbow_servo" role="actuator1">
-                    <mechanical_reduction>1.0</mechanical_reduction>
+                    <mechanical_reduction>5.0</mechanical_reduction>
                 </actuator>
             </transmission>
 

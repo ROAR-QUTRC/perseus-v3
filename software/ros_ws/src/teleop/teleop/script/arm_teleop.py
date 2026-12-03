@@ -35,7 +35,7 @@ class TeleopNode(Node):
         self.declare_parameter("mode_switch_settle_time", 0.1)  # seconds
         self.declare_parameter("toggle_button", 2)  # Triangle
         self.declare_parameter("mode_toggle_button", 3)  # Square
-        self.declare_parameter("command_frame", "plate")
+        self.declare_parameter("command_frame", "shoulder_base")
 
         self.max_linear = self.get_parameter("max_linear_speed").value
         self.max_joint = self.get_parameter("max_joint_speed").value

@@ -140,7 +140,7 @@
     <child link="wrist_pitch_link"/>
     <origin xyz="0 0 0.558" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
-    <limit lower="-1.57" upper="1.57" effort="5.0" velocity="3.0"/>
+    <limit lower="-1.0" upper="1.0" effort="5.0" velocity="3.0"/>
     <dynamics damping="0.05" friction="0.02"/>
   </joint>
 
