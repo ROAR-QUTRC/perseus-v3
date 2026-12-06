@@ -353,4 +353,4 @@ void SerialPrint(const bldcMeasure &values) {
   DEBUGSERIAL.println(values.tachometerAbs);
 }
 
-#endif DEBUG
+#endif // DEBUG

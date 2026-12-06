@@ -398,7 +398,7 @@ enum class group {
   CENTRIFUGE = 0x03,
 };
 
-enum class status_parameter{
+enum class status_parameter {
   POWER = 0x00,
 };
 enum class drill_parameter {

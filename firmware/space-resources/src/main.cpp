@@ -1,12 +1,13 @@
 #include <Arduino.h>
 #include <INA238.h>
 #include <VescUart.h>
-#include <driver/sdm.h>
-
 #include <board_support.hpp>
 #include <chrono>
+#include <driver/sdm.h>
 #include <hi_can_twai.hpp>
+#include <motor_driver.hpp>
 #include <optional>
+#include <stepper_motor_driver.hpp>
 #include <thread>
 
 using namespace bsp;
@@ -44,78 +45,6 @@ static constexpr gpio_num_t DRILL_CURRENT_SENSE = bsp::A1;
 static constexpr gpio_num_t DRILL_FAULT = bsp::A2;
 static constexpr gpio_num_t SLEEP = GPIO_NUM_39;
 
-static constexpr uint8_t PWM_BITS = 12;
-static constexpr uint16_t PWM_RES = 1 << PWM_BITS;
-static constexpr uint16_t PWM_RES_HALF = (1 << (PWM_BITS - 1));
-static constexpr uint32_t PWM_FREQ = 1500; // Hz
-
-static constexpr uint32_t PWM_DEADBAND =
-    2; // 2 PWM steps of enforced deadband to reset cycle-by-cycle current
-       // chopping
-static constexpr uint32_t PWM_MAX = (1 << PWM_BITS) - 1 - PWM_DEADBAND; // 4095
-
-class MotorDriver {
-public:
-  enum class direction { FORWARD, STOPPED, BACKWARD };
-  MotorDriver(const pin_pair_t &pins) : _pins(pins) {
-    pinMode(pins.first, OUTPUT);
-    pinMode(pins.second, OUTPUT);
-  }
-
-  virtual ~MotorDriver() {
-    digitalWrite(_pins.first, LOW);
-    digitalWrite(_pins.second, LOW);
-    pinMode(_pins.first, INPUT);
-    pinMode(_pins.second, INPUT);
-  }
-
-  void set_speed(int16_t speed) {
-    speed = map(speed, std::numeric_limits<int16_t>::min(),
-                std::numeric_limits<int16_t>::max(), -PWM_MAX, PWM_MAX);
-
-    // printf(std::format("SET MOTOR SPEED: {}\n", speed).c_str());
-
-    direction current_dir = direction::STOPPED;
-    if (speed > 0)
-      current_dir = direction::FORWARD;
-    else if (speed < 0)
-      current_dir = direction::BACKWARD;
-    bool dir_changed = (current_dir != _prev_direction);
-    _prev_direction = current_dir;
-
-    if (dir_changed) {
-      if (current_dir == direction::FORWARD) {
-        pinMode(_pins.second, OUTPUT);
-        digitalWrite(_pins.second, LOW);
-        analogWrite(_pins.first, 1);
-        analogWriteResolution(_pins.first, PWM_BITS);
-        analogWriteFrequency(_pins.first, PWM_FREQ);
-      } else if (current_dir == direction::BACKWARD) {
-        pinMode(_pins.first, OUTPUT);
-        digitalWrite(_pins.first, LOW);
-        analogWrite(_pins.second, 1);
-        analogWriteResolution(_pins.second, PWM_BITS);
-        analogWriteFrequency(_pins.second, PWM_FREQ);
-      } else {
-        pinMode(_pins.first, OUTPUT);
-        pinMode(_pins.second, OUTPUT);
-        digitalWrite(_pins.first, LOW);
-        digitalWrite(_pins.second, LOW);
-      }
-    }
-
-    if (speed > 0)
-      analogWrite(_pins.first, speed);
-    else if (speed < 0)
-      analogWrite(_pins.second, -speed);
-  }
-
-private:
-  direction _prev_direction = direction::STOPPED;
-
-  pin_pair_t _pins;
-};
-
 MotorDriver drill_driver{DRILL_PINS};
 
 /*
@@ -132,20 +61,7 @@ static const int M2_PIN = GPIO_NUM_38;
 
 const uint8_t MS_TABLE[] = {0b000, 0b001, 0b010, 0b011, 0b100, 0b111};
 
-static constexpr int MOTOR_RPM = 5;
-
-constexpr uint32_t MIN_RPM = 5;
-constexpr uint32_t MAX_RPM = 180;
 uint32_t SET_STEP_FREQ = 0;
-
-enum class microstep : uint8_t {
-  FULL = 0,
-  HALF,
-  QUARTER,
-  EIGHTH,
-  SIXTEENTH,
-  THIRTY_SECOND
-};
 
 void set_microstep(microstep mode) {
   const uint8_t ms_config = MS_TABLE[static_cast<uint8_t>(mode)];
@@ -153,86 +69,6 @@ void set_microstep(microstep mode) {
   digitalWrite(M1_PIN, (ms_config >> 1) & 0x01);
   digitalWrite(M2_PIN, ms_config & 0x01);
 }
-
-// CONFIG FOR 1.8 DEG NEMA 23: 360/1.8 = 200 STEPS / REV
-static constexpr int MOTOR_STEPS = 200;
-constexpr uint8_t MICROSTEPS = 32; // 32
-microstep microstep_param = microstep::THIRTY_SECOND;
-constexpr uint32_t MIN_STEP_FREQ = (MIN_RPM * MOTOR_STEPS * MICROSTEPS) / 60;
-constexpr uint32_t MAX_STEP_FREQ = (MAX_RPM * MOTOR_STEPS * MICROSTEPS) / 60;
-int init_STEP_FREQUENCY = (MOTOR_RPM * MICROSTEPS * MOTOR_STEPS) / 60;
-
-/*
-  Stepper Motor Driver adapted from MotorDriver
-*/
-class StepperMotorDriver {
-public:
-  enum class direction { FORWARD, STOPPED, BACKWARD };
-
-  StepperMotorDriver(const pin_pair_t &pins) : _pins(pins) {
-    pinMode(_pins.first, OUTPUT);  // STEP
-    pinMode(_pins.second, OUTPUT); // DIR
-
-    digitalWrite(_pins.first, LOW);
-    digitalWrite(_pins.second, LOW);
-  }
-
-  virtual ~StepperMotorDriver() {
-    analogWrite(_pins.first, 0);
-
-    digitalWrite(_pins.first, LOW);
-    digitalWrite(_pins.second, LOW);
-
-    pinMode(_pins.first, INPUT);
-    pinMode(_pins.second, INPUT);
-  }
-
-  void set_speed(int16_t speed) {
-    direction current_dir = direction::STOPPED;
-
-    if (speed > 0)
-      current_dir = direction::FORWARD;
-    else if (speed < 0)
-      current_dir = direction::BACKWARD;
-
-    if (current_dir == direction::STOPPED) {
-      analogWrite(_pins.first, 0);
-      _prev_direction = current_dir;
-
-      printf("STEPPER STOPPED\n");
-      return;
-    }
-
-    // Set direction.
-    if (current_dir != _prev_direction) {
-      digitalWrite(_pins.second,
-                   current_dir == direction::FORWARD ? HIGH : LOW);
-
-      _prev_direction = current_dir;
-    }
-
-    // Convert int16 command magnitude to STEP frequency.
-    const uint16_t magnitude =
-        speed == std::numeric_limits<int16_t>::min() ? 32768 : std::abs(speed);
-
-    const uint32_t step_frequency =
-        map(magnitude, 0, 32768, MIN_STEP_FREQ, MAX_STEP_FREQ);
-
-    // 50% duty-cycle square wave = continuous STEP pulses.
-    analogWriteResolution(_pins.first, PWM_BITS);
-    analogWriteFrequency(_pins.first, step_frequency);
-    analogWrite(_pins.first, PWM_RES_HALF);
-
-    printf("STEPPER SPEED: %ld Hz, %d RPM, DIR: %s\n", step_frequency,
-           ((60 * step_frequency) / (MOTOR_STEPS * MICROSTEPS)),
-           current_dir == direction::FORWARD ? "FORWARD" : "BACKWARD");
-  }
-
-private:
-  direction _prev_direction = direction::STOPPED;
-
-  pin_pair_t _pins;
-};
 
 StepperMotorDriver shaft_driver{SHAFT_PINS};
 
@@ -424,33 +260,29 @@ void setup() {
   // vector.
 
   using namespace parameters::legacy::power::control::power_bus;
-  
+
   packet_manager->set_transmission_config(
       static_cast<flagged_address_t>(standard_address_t{
           DEVICE_ADDRESS, static_cast<uint8_t>(group::STATUS),
           static_cast<uint8_t>(status_parameter::POWER)}),
       {
-        .generator =
-            [&]() {
-              status_t status{};
+          .generator =
+              [&]() {
+                status_t status{};
 
-              status.status = power_status::ON;
+                status.status = power_status::ON;
 
-              // V -> mV
-              status.voltage =
-                  static_cast<uint16_t>(BUS_VOLTAGE * 1000.0f);
+                // V -> mV
+                status.voltage = static_cast<uint16_t>(BUS_VOLTAGE * 1000.0f);
 
-              // A -> mA
-              status.current =
-                  static_cast<uint32_t>(BUS_CURRENT * 1000.0f);
+                // A -> mA
+                status.current = static_cast<uint32_t>(BUS_CURRENT * 1000.0f);
 
-              printf("POWER: %.2f V, %.2f A, %.2f W\n",
-                     BUS_VOLTAGE,
-                     BUS_CURRENT,
-                     BUS_POWER);
+                printf("POWER: %.2f V, %.2f A, %.2f W\n", BUS_VOLTAGE,
+                       BUS_CURRENT, BUS_POWER);
 
-              return status.serialize_data();
-            },
+                return status.serialize_data();
+              },
       });
 }
 
