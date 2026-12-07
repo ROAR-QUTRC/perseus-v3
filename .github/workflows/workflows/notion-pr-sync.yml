@@ -1,0 +1,87 @@
+# Sync test branch PRs to the Notion Pull Requests database.
+# Run the Ready for main check on test/* -> main PRs.
+#
+# Requires NOTION_TOKEN secret (Notion integration with access to Team Databases).
+# Logic in .github/scripts/notionSync.js.
+
+name: Sync PRs to Notion
+
+on:
+  # Runs from the default branch so secrets are available. PR code is never checked out.
+  pull_request_target:
+    types:
+      - opened
+      - edited
+      - reopened
+      - closed
+      - synchronize
+      - ready_for_review
+      - converted_to_draft
+
+  # Backfill existing PRs. Does not change task statuses.
+  workflow_dispatch:
+    inputs:
+      merged_stage:
+        description: "Stage for already merged feature PRs"
+        type: choice
+        options:
+          - On main
+          - Awaiting test day
+        default: On main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# One run per PR at a time
+concurrency:
+  group: notion-pr-sync-${{ github.event.pull_request.number || 'backfill' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync to Notion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@v7
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          MERGED_STAGE: ${{ inputs.merged_stage }}
+        with:
+          script: |
+            const lib = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/notionSync.js`);
+            if (!process.env.NOTION_TOKEN) return core.setFailed("Missing NOTION_TOKEN secret.");
+            const notion = lib.makeNotion(process.env.NOTION_TOKEN);
+
+            if (context.eventName === "workflow_dispatch") {
+              const prs = await github.paginate(github.rest.pulls.list, { ...context.repo, state: "all", per_page: 100 });
+              await lib.backfill({ notion, prs, core, mergedStage: process.env.MERGED_STAGE || "On main" });
+            } else {
+              await lib.syncPr({ notion, pr: context.payload.pull_request, core });
+            }
+
+  ready-for-main:
+    name: Ready for main
+    # Open test/* -> main PRs only
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.base.ref == 'main' &&
+      startsWith(github.event.pull_request.head.ref, 'test/')
+    needs: sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@v7
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        with:
+          script: |
+            const lib = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/notionSync.js`);
+            const notion = lib.makeNotion(process.env.NOTION_TOKEN);
+            await lib.readyForMain({ notion, pr: context.payload.pull_request, core });
