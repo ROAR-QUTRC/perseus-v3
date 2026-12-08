@@ -1,0 +1,67 @@
+joy_node:
+  ros__parameters:
+    autorepeat_rate: 50.0
+    deadzone: 0.0
+generic_controller:
+  ros__parameters:
+    device:
+      name: "Dualsense"
+      deadman:
+        axis: 2
+        rest: 1.0
+        pressed: -1.0
+        threshold: 0.75
+      enables:
+        turbo:
+          axis: 5
+          rest: 1.0
+          pressed: -1.0
+          threshold: 0.75
+      drive:
+        forward:
+          axis: 1
+          deadband: 0.08
+          scaling:
+            default: 0.7
+            turbo: 2.5
+        turn:
+          axis: 0
+          deadband: 0.08
+          scaling:
+            default: 0.5
+            turbo: 2.5
+      arm:
+        forward:
+          axis: 1
+          deadband: 0.08
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        left:
+          axis: 0
+          deadband: 0.08
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        up:
+          axis: 4
+          deadband: 0.08
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        yaw:
+          axis: 3
+          deadband: 0.08
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        pitch:
+          axis: 7
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        roll:
+          axis: 6
+          scaling:
+            default: 0.3
+            turbo: 1.0
