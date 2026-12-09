@@ -62,6 +62,7 @@ pkgs.mkShell {
           rclcpp-components
           rclcpp-lifecycle
           rclpy
+          rcpputils
           realsense2-camera
           realsense2-description
           robot-localization
@@ -70,6 +71,8 @@ pkgs.mkShell {
           ros2launch
           rosidl-default-generators
           rosidl-default-runtime
+          rosidl-runtime-cpp
+          rosidl-typesupport-introspection-cpp
           rplidar-ros
           rviz2
           sensor-msgs

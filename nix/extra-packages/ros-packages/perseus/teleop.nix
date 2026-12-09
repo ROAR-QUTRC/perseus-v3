@@ -6,10 +6,14 @@
   ament-cmake,
   ament-cmake-python,
   backward-ros,
+  builtin-interfaces,
   geometry-msgs,
   joy,
   rclcpp,
   rclpy,
+  rcpputils,
+  rosidl-runtime-cpp,
+  rosidl-typesupport-introspection-cpp,
   sensor-msgs,
   std-msgs,
   std-srvs,
@@ -28,10 +32,14 @@ buildRosPackage rec {
   propagatedBuildInputs = [
     actuator-msgs
     backward-ros
+    builtin-interfaces
     geometry-msgs
     joy
     rclcpp
     rclpy
+    rcpputils
+    rosidl-runtime-cpp
+    rosidl-typesupport-introspection-cpp
     sensor-msgs
     std-msgs
     std-srvs
