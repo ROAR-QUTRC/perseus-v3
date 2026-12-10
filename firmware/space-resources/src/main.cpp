@@ -40,10 +40,10 @@ TODO: HAS ITS RESPECTIVE STATE MACHINE THAT HANDLES PARAMETERS.
   Testing config for DRV8874 Half Bridge Driver:
 */
 static constexpr pin_pair_t DRILL_PINS{GPIO_NUM_15, GPIO_NUM_16};
-static constexpr gpio_num_t DRILL_CURRENT_LIMIT = GPIO_NUM_40;
+static constexpr gpio_num_t DRILL_CURRENT_LIMIT = GPIO_NUM_41;
 static constexpr gpio_num_t DRILL_CURRENT_SENSE = bsp::A1;
-static constexpr gpio_num_t DRILL_FAULT = bsp::A2;
-static constexpr gpio_num_t SLEEP = GPIO_NUM_39;
+static constexpr gpio_num_t DRILL_FAULT = GPIO_NUM_40;
+static constexpr gpio_num_t SLEEP = GPIO_NUM_42;
 
 MotorDriver drill_driver{DRILL_PINS};
 
@@ -52,23 +52,16 @@ MotorDriver drill_driver{DRILL_PINS};
 */
 
 // STEP, DIR
-static constexpr pin_pair_t SHAFT_PINS{GPIO_NUM_42, GPIO_NUM_41};
+static constexpr pin_pair_t SHAFT_PINS{GPIO_NUM_45, GPIO_NUM_48};
 
-// MICROSTEP CONFIG
-static const int M0_PIN = GPIO_NUM_40;
-static const int M1_PIN = GPIO_NUM_39;
-static const int M2_PIN = GPIO_NUM_38;
+// MICROSTEP CONFIG: IGNORE
+// static const int M0_PIN = GPIO_NUM_40;
+// static const int M1_PIN = GPIO_NUM_39;
+// static const int M2_PIN = GPIO_NUM_38;
 
 const uint8_t MS_TABLE[] = {0b000, 0b001, 0b010, 0b011, 0b100, 0b111};
 
 uint32_t SET_STEP_FREQ = 0;
-
-void set_microstep(microstep mode) {
-  const uint8_t ms_config = MS_TABLE[static_cast<uint8_t>(mode)];
-  digitalWrite(M0_PIN, (ms_config >> 2) & 0x01);
-  digitalWrite(M1_PIN, (ms_config >> 1) & 0x01);
-  digitalWrite(M2_PIN, ms_config & 0x01);
-}
 
 StepperMotorDriver shaft_driver{SHAFT_PINS};
 
@@ -199,13 +192,11 @@ void setup() {
   // setup UART port for VESC
   Serial1.begin(115200, SERIAL_8N1, RX1_PIN, TX1_PIN);
 
-  // setup stepper motor driver
-  pinMode(M0_PIN, OUTPUT);
-  pinMode(M1_PIN, OUTPUT);
-  pinMode(M2_PIN, OUTPUT);
-
-  // setup OUTPUT MODE
-  set_microstep(microstep_param);
+  // setup DRILL
+  pinMode(SLEEP, OUTPUT);
+  digitalWrite(SLEEP, 1);
+  pinMode(DRILL_CURRENT_LIMIT, OUTPUT);
+  digitalWrite(DRILL_CURRENT_LIMIT, 1);
 
   /*
   // setup INA238
@@ -278,8 +269,8 @@ void setup() {
                 // A -> mA
                 status.current = static_cast<uint32_t>(BUS_CURRENT * 1000.0f);
 
-                printf("POWER: %.2f V, %.2f A, %.2f W\n", BUS_VOLTAGE,
-                       BUS_CURRENT, BUS_POWER);
+                // printf("POWER: %.2f V, %.2f A, %.2f W\n", BUS_VOLTAGE,
+                //        BUS_CURRENT, BUS_POWER);
 
                 return status.serialize_data();
               },
@@ -343,7 +334,7 @@ void process_drill_input(
   switch (parameter) {
 
   case drill_parameter::SPEED:
-    printf(std::format("DRILL SPEED: {}\n", data).c_str());
+    // printf(std::format("DRILL SPEED: {}\n", data).c_str());
     drill_driver.set_speed(data);
     break;
 

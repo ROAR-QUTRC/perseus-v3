@@ -60,29 +60,26 @@ def send_int16(interface, can_id, value):
         check=True,
     )
 
+def test_drill(duty):
+    
+    if duty == 0.0:
+        send_int16("can0", DRILL_SPEED_PARAM, 0)
 
-# TODO: Set current limit
-# Drill
-# 02800100#0000
-def test_drill_sweep():
+    if abs(duty) < 0.05:
+        print("Drill duty must have a greater magnitude than 0.05")
+        return
+    duty_int = int(duty * 32767)
 
-    val = 0
+    # ramp up, down, and to zero
+    if test_cont == 1:
+        send_int16("can0", DRILL_SPEED_PARAM, duty_int)
+        time.sleep(5 * (duty * 2))
+        send_int16("can0", DRILL_SPEED_PARAM, -duty_int)
+        time.sleep(5 * (duty * 2))
+        send_int16("can0", DRILL_SPEED_PARAM, 0)
 
-    while 1:
-        while val <= 32700:
-            send_int16("can0", DRILL_SPEED_PARAM, val)
-            val += 10
-            time.sleep(0.001)
-
-        while val >= -32700:
-            send_int16("can0", DRILL_SPEED_PARAM, val)
-            val -= 10
-            time.sleep(0.001)
-
-
-def test_drill(speed):
-
-    send_int16("can0", DRILL_SPEED_PARAM, speed)
+    else:
+        send_int16("can0", DRILL_SPEED_PARAM, duty_int)
 
 
 # Shaft
@@ -205,13 +202,13 @@ def main():
     # Drill
     drill_parser = subparsers.add_parser(
         "drill",
-        help="Run continuous drill speed sweep",
+        help="Converts duty (-1 to 1) into int16 speed command (-32768 to 32767)",
     )
 
     drill_parser.add_argument(
         "drill",
-        type=int,
-        help="Send drill speed",
+        type=float,
+        help="Send drill duty",
     )
 
     # Shaft
@@ -242,7 +239,7 @@ def main():
     centrifuge_parser.add_argument(
         "speed",
         type=float,
-        help="Signed int16 speed command (-32768 to 32767)",
+        help="Converts duty (-1 to 1) into int16 speed command (-32768 to 32767)",
     )
 
     args = parser.parse_args()
