@@ -86,7 +86,7 @@ install(TARGETS generic_controller DESTINATION lib/${PROJECT_NAME})
 # INSTALL (Python)
 
 # Installs the teleop python package (and its teleop_keyboard script submodule)
-# into site-packages_publish_tas
+# into site-packages_publish_task
 ament_python_install_package(${PROJECT_NAME})
 
 # Install the python nodes as `ros2 run`-able executables
@@ -104,5 +104,11 @@ install(
   DIRECTORY config launch maps rviz urdf worlds
   DESTINATION share/${PROJECT_NAME}
   OPTIONAL)
+
+if(BUILD_TESTING)
+  find_package(launch_testing_ament_cmake REQUIRED)
+  add_launch_test(test/test_generic_controller.launch.py TIMEOUT 180 ENV
+                  ROS_DOMAIN_ID=42 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST)
+endif()
 
 ament_package()

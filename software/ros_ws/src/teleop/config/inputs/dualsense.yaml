@@ -65,3 +65,28 @@ generic_controller:
           scaling:
             default: 0.3
             turbo: 1.0
+      bucket:
+        lift:
+          axis: 4
+          scaling:
+            default: 0.1
+        tilt:
+          axis: 3
+          invert: true
+          scaling:
+            default: 0.1
+        jaws:
+          axis: 7
+          scaling:
+            default: 0.1
+        rotate:
+          axis: 6
+          invert: true
+          scaling:
+            default: 0.5
+        magnet:
+          button: 0
+          rest: 1.0
+          pressed: 0.0
+          scaling:
+            default: 1.0

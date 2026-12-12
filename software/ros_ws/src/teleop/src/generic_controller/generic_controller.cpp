@@ -105,27 +105,48 @@ void GenericController::_create_runtime(const std::string& task_name, const Task
     runtime->members->init_function(runtime->buffer.data(),
                                     rosidl_runtime_cpp::MessageInitialization::ALL);
 
+    auto* base = reinterpret_cast<uint8_t*>(runtime->buffer.data());
     for (const auto& field : task.fields)
     {
-        if (field.index)
-        {
-            throw std::runtime_error(task.type + ": array field " + field.path +
-                                     " is not supported yet");
-        }
         size_t offset = 0;
         const auto* member = _find_member(runtime->members, field.path, offset);
         if (!member)
         {
             throw std::runtime_error(task.type + " has no field " + field.path);
         }
-        if (member->is_array_ ||
-            (member->type_id_ != intro::ROS_TYPE_DOUBLE && member->type_id_ != intro::ROS_TYPE_FLOAT))
+        if (member->type_id_ != intro::ROS_TYPE_DOUBLE && member->type_id_ != intro::ROS_TYPE_FLOAT)
         {
             throw std::runtime_error(task.type + ": " + field.path +
                                      " is not a float or double field");
         }
-        runtime->offsets[field.path] = offset;
-        runtime->types[field.path] = member->type_id_;
+        if (member->is_array_ && !field.index)
+        {
+            throw std::runtime_error(task.type + ": " + field.path + " is an array, give a list");
+        }
+        if (!member->is_array_ && field.index)
+        {
+            throw std::runtime_error(task.type + ": " + field.path + " is not an array");
+        }
+        if (!field.index)
+        {
+            continue;
+        }
+        const bool fixed = member->array_size_ > 0 && !member->is_upper_bound_;
+        if (member->array_size_ > 0 && *field.index >= member->array_size_)
+        {
+            throw std::runtime_error(task.type + ": " + field.path + " holds at most " +
+                                     std::to_string(member->array_size_));
+        }
+        if (!fixed && member->size_function(base + offset) <= *field.index)
+        {
+            member->resize_function(base + offset, *field.index + 1);
+        }
+    }
+    for (const auto& field : task.fields)
+    {
+        size_t offset = 0;
+        runtime->targets.push_back(_field_target(*runtime, field));
+        runtime->types.push_back(_find_member(runtime->members, field.path, offset)->type_id_);
     }
 
     size_t stamp_offset = 0;
@@ -301,17 +322,16 @@ void GenericController::_publish_task(const std::string& task_name)
     }
 
     auto* base = reinterpret_cast<uint8_t*>(runtime.buffer.data());
-    for (const auto& field : task.fields)
+    for (size_t i = 0; i < task.fields.size(); ++i)
     {
-        const double value = held ? values.at(field.control) : 0.0;
-        uint8_t* target = base + runtime.offsets.at(field.path);
-        if (runtime.types.at(field.path) == intro::ROS_TYPE_FLOAT)
+        const double value = held ? values.at(task.fields[i].control) : 0.0;
+        if (runtime.types[i] == intro::ROS_TYPE_FLOAT)
         {
-            *reinterpret_cast<float*>(target) = static_cast<float>(value);
+            *reinterpret_cast<float*>(runtime.targets[i]) = static_cast<float>(value);
         }
         else
         {
-            *reinterpret_cast<double*>(target) = value;
+            *reinterpret_cast<double*>(runtime.targets[i]) = value;
         }
     }
     if (runtime.stamp_offset)
@@ -354,6 +374,18 @@ double GenericController::_read(const BindingDef& binding) const
 bool GenericController::_held(const BindingDef& binding) const
 {
     return _read(binding) >= binding.threshold;
+}
+
+uint8_t* GenericController::_field_target(TaskRuntime& runtime, const FieldDef& field)
+{
+    size_t offset = 0;
+    const auto* member = _find_member(runtime.members, field.path, offset);
+    auto* target = reinterpret_cast<uint8_t*>(runtime.buffer.data()) + offset;
+    if (!field.index)
+    {
+        return target;
+    }
+    return static_cast<uint8_t*>(member->get_function(target, *field.index));
 }
 
 const intro::MessageMember* GenericController::_find_member(const intro::MessageMembers* members,

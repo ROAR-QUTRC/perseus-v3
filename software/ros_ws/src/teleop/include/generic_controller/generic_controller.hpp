@@ -72,8 +72,8 @@ private:
         const rosidl_typesupport_introspection_cpp::MessageMembers* members = nullptr;
         std::unique_ptr<rclcpp::SerializationBase> serializer;
         std::vector<std::max_align_t> buffer;
-        std::map<std::string, size_t> offsets;
-        std::map<std::string, uint8_t> types;
+        std::vector<uint8_t*> targets;
+        std::vector<uint8_t> types;
         std::optional<size_t> stamp_offset;
         rclcpp::GenericPublisher::SharedPtr publisher;
         rclcpp::TimerBase::SharedPtr timer;
@@ -109,6 +109,7 @@ private:
     static const rosidl_typesupport_introspection_cpp::MessageMember*
     _find_member(const rosidl_typesupport_introspection_cpp::MessageMembers* members,
                  const std::string& path, size_t& offset);
+    static uint8_t* _field_target(TaskRuntime& runtime, const FieldDef& field);
 
     void _set_mode(Mode mode);
     void _safety_callback();
