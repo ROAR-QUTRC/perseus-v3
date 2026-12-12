@@ -5,10 +5,14 @@
   actuator-msgs,
   ament-cmake,
   ament-cmake-python,
+  ament-index-python,
   backward-ros,
   builtin-interfaces,
   geometry-msgs,
   joy,
+  launch-ros,
+  launch-testing,
+  launch-testing-ament-cmake,
   rclcpp,
   rclpy,
   rcpputils,
@@ -28,6 +32,12 @@ buildRosPackage rec {
   buildInputs = [
     ament-cmake
     ament-cmake-python
+  ];
+  checkInputs = [
+    ament-index-python
+    launch-ros
+    launch-testing
+    launch-testing-ament-cmake
   ];
   propagatedBuildInputs = [
     actuator-msgs

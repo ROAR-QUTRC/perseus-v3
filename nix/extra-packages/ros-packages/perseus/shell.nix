@@ -31,6 +31,7 @@ pkgs.mkShell {
           ament-cmake
           ament-cmake-python
           ament-index-cpp
+          ament-index-python
           ament-lint-auto
           ament-lint-common
           backward-ros
@@ -49,6 +50,9 @@ pkgs.mkShell {
           joint-state-broadcaster
           joint-state-publisher-gui
           joy
+          launch-ros
+          launch-testing
+          launch-testing-ament-cmake
           mecanum-drive-controller
           nav-msgs
           navigation2

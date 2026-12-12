@@ -158,8 +158,7 @@ One output file can hold more than one task. `config/outputs/excavation.yaml` ha
 generic_controller:
   ros__parameters:
     task:
-      drive:
-        ...                      # same as drive.yaml
+      drive: ... # same as drive.yaml
       bucket:
         interface_type: actuator_msgs/msg/Actuators
         topic: bucket_actuators
