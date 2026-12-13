@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.23)
 
 project(
   teleop
-  VERSION 2.3.3
+  VERSION 3.0.0
   LANGUAGES CXX)
 
 # credit https://www.kitware.com/cmake-and-the-default-build-type/
