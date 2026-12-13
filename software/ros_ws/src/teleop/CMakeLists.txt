@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.23)
 
 project(
   teleop
-  VERSION 2.3.3
+  VERSION 3.0.0
   LANGUAGES CXX)
 
 # credit https://www.kitware.com/cmake-and-the-default-build-type/
@@ -41,7 +41,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # INCLUDE DEPENDENCIES
 
 # public dependencies (which should propagate)
-set(THIS_PACKAGE_INCLUDE_DEPENDS rclcpp sensor_msgs geometry_msgs actuator_msgs)
+set(THIS_PACKAGE_INCLUDE_DEPENDS
+    rclcpp
+    rcpputils
+    rosidl_runtime_cpp
+    rosidl_typesupport_introspection_cpp
+    builtin_interfaces
+    sensor_msgs
+    geometry_msgs
+    actuator_msgs
+    std_msgs
+    std_srvs)
 
 # packages which must be present but aren't linked against
 set(THIS_PACKAGE_BUILD_DEPENDS backward_ros ament_cmake ament_cmake_python)
@@ -76,7 +86,7 @@ install(TARGETS generic_controller DESTINATION lib/${PROJECT_NAME})
 # INSTALL (Python)
 
 # Installs the teleop python package (and its teleop_keyboard script submodule)
-# into site-packages
+# into site-packages_publish_task
 ament_python_install_package(${PROJECT_NAME})
 
 # Install the python nodes as `ros2 run`-able executables
@@ -84,11 +94,21 @@ install(
   PROGRAMS ${PROJECT_NAME}/script/teleop_keyboard.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME teleop_keyboard)
+install(
+  PROGRAMS ${PROJECT_NAME}/script/teleop_console.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME teleop_console)
 
 # INSTALL (ROS)
 install(
   DIRECTORY config launch maps rviz urdf worlds
   DESTINATION share/${PROJECT_NAME}
   OPTIONAL)
+
+if(BUILD_TESTING)
+  find_package(launch_testing_ament_cmake REQUIRED)
+  add_launch_test(test/test_generic_controller.launch.py TIMEOUT 180 ENV
+                  ROS_DOMAIN_ID=42 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST)
+endif()
 
 ament_package()

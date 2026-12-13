@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>teleop</name>
-  <version>2.3.3</version>
+  <version>3.0.0</version>
   <description>
     Teleoperation for Perseus: keyboard teleop node, generic joystick controller node, and controller configs.
   </description>
@@ -14,12 +14,23 @@
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <depend>rclcpp</depend>
+  <depend>rcpputils</depend>
+  <depend>rosidl_runtime_cpp</depend>
+  <depend>rosidl_typesupport_introspection_cpp</depend>
+  <depend>builtin_interfaces</depend>
   <depend>rclpy</depend>
   <depend>backward_ros</depend>
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>actuator_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
   <exec_depend>joy</exec_depend>
+
+  <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>launch_testing</test_depend>
+  <test_depend>launch_ros</test_depend>
+  <test_depend>ament_index_python</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

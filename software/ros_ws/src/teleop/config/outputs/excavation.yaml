@@ -1,0 +1,29 @@
+generic_controller:
+  ros__parameters:
+    task:
+      drive:
+        interface_type: geometry_msgs/msg/TwistStamped
+        topic: joy_vel
+        frequency: 20.0
+        timeout_ns: 500000000
+        stop_burst: 5
+        takeover:
+          lock_topic: /teleop/navigation_lock
+          arm_service: /teleop/arm_autonomy
+          take_control_service: /teleop/take_control
+        enables: [turbo]
+        message:
+          twist:
+            linear:
+              x: forward
+            angular:
+              z: turn
+      bucket:
+        interface_type: actuator_msgs/msg/Actuators
+        topic: bucket_actuators
+        frequency: 20.0
+        timeout_ns: 500000000
+        stop_burst: 5
+        message:
+          velocity: [lift, tilt, jaws, rotate]
+          normalized: [magnet]

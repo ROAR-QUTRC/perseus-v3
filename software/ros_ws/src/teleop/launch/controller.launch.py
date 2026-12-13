@@ -1,49 +1,75 @@
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.substitutions import (
-    IfElseSubstitution,
-    EqualsSubstitution,
-    PathJoinSubstitution,
-    LaunchConfiguration,
-)
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch_ros.substitutions import FindPackageShare
+
+
+def _resolve(name, folder):
+    if name.endswith(".yaml") or os.sep in name:
+        path = os.path.abspath(os.path.expanduser(name))
+    else:
+        path = os.path.join(
+            get_package_share_directory("teleop"), "config", folder, name + ".yaml"
+        )
+    if not os.path.isfile(path):
+        raise RuntimeError(f"no {folder} config at {path}")
+    return path
+
+
+def _launch_nodes(context):
+    config = LaunchConfiguration("config").perform(context)
+    pad = _resolve(config or LaunchConfiguration("type").perform(context), "inputs")
+    outputs = [
+        _resolve(name.strip(), "outputs")
+        for name in LaunchConfiguration("outputs").perform(context).split(",")
+        if name.strip()
+    ]
+    if not outputs:
+        raise RuntimeError(
+            "outputs is empty: name at least one task, e.g. outputs:=drive"
+        )
+    debug = LaunchConfiguration("debug").perform(context) == "true"
+    log_level = "generic_controller:=DEBUG" if debug else "generic_controller:=INFO"
+
+    joy_node = Node(
+        package="joy",
+        executable="joy_node",
+        name="joy_node",
+        output="both",
+        emulate_tty=True,
+        parameters=[pad],
+    )
+    controller_node = Node(
+        package="teleop",
+        executable="generic_controller",
+        name="generic_controller",
+        output="both",
+        emulate_tty=True,
+        parameters=[pad] + outputs,
+        ros_arguments=["--log-level", log_level],
+    )
+    return [joy_node, controller_node]
 
 
 def generate_launch_description():
-    # ARGUMENTS
-    controller_type = LaunchConfiguration("type")
-    is_wireless = LaunchConfiguration("wireless")
-    dual_stick = LaunchConfiguration("dual_stick")
-    config = LaunchConfiguration("config")
-    timeout_enable = LaunchConfiguration("timeout_enable")
-    debug = LaunchConfiguration("debug")
-
     arguments = [
         DeclareLaunchArgument(
             "type",
-            default_value="xbox",
-            description="Controller type: Either 'xbox', '8bitdo', 'logitech', or 'taranis'",
-        ),
-        DeclareLaunchArgument(
-            "wireless",
-            default_value="true",
-            description="Is the controller connected wirelessly or with a cable?",
-        ),
-        DeclareLaunchArgument(
-            "dual_stick",
-            default_value="false",
-            description="Use dual-stick driving (left=forward/back, right=turning) for Xbox controllers",
+            default_value="dualsense",
+            description="Controller: a pad file in config/inputs, without .yaml",
         ),
         DeclareLaunchArgument(
             "config",
             default_value="",
-            description="Path to config file, overrides 'wireless' and 'type'",
+            description="Path to a pad file, overrides 'type'",
         ),
         DeclareLaunchArgument(
-            "timeout_enable",
-            default_value="true",
-            description="Should the controller timeout run (disable this during autonomy testing)",
+            "outputs",
+            default_value="drive",
+            description="Comma-separated tasks: files in config/outputs without .yaml, or paths",
         ),
         DeclareLaunchArgument(
             "debug",
@@ -52,73 +78,4 @@ def generate_launch_description():
         ),
     ]
 
-    # CONFIG + DATA FILES
-    is_xbox = EqualsSubstitution(controller_type, "xbox")
-    is_logitech = EqualsSubstitution(controller_type, "logitech")
-    is_taranis = EqualsSubstitution(controller_type, "taranis")
-    is_dual_stick = EqualsSubstitution(dual_stick, "true")
-    controller_configs = {
-        "xbox": [
-            "xbox_controller",
-            IfElseSubstitution(
-                is_wireless,
-                IfElseSubstitution(
-                    is_dual_stick, "_wireless_dual_stick.yaml", "_wireless.yaml"
-                ),
-                IfElseSubstitution(
-                    is_dual_stick, "_wired_dual_stick.yaml", "_wired.yaml"
-                ),
-            ),
-        ],
-        "logitech": ["logitech_controller.yaml"],
-        "8bitdo": ["8bitdo_controller.yaml"],
-        "taranis": ["taranis_controller.yaml"],
-    }
-    # Select config file from controller_configs based on controller type
-    controller_config_name = IfElseSubstitution(
-        is_xbox,
-        controller_configs["xbox"],
-        IfElseSubstitution(
-            is_logitech,
-            controller_configs["logitech"],
-            IfElseSubstitution(
-                is_taranis, controller_configs["taranis"], controller_configs["8bitdo"]
-            ),
-        ),
-    )
-    # Join the config file path with the package share directory
-    preferred_config_path = PathJoinSubstitution(
-        [FindPackageShare("teleop"), "config", controller_config_name]
-    )
-    # Use user provided config path if available
-    config_path = IfElseSubstitution(
-        EqualsSubstitution(config, ""), preferred_config_path, config
-    )
-
-    debug_arg = IfElseSubstitution(
-        EqualsSubstitution(debug, "true"),
-        "generic_controller:=DEBUG",
-        "generic_controller:=INFO",
-    )
-
-    # NODES
-    joy_node = Node(
-        package="joy",
-        executable="joy_node",
-        name="joy_node",
-        output="both",
-        emulate_tty=True,
-    )
-    controller_node = Node(
-        package="teleop",
-        executable="generic_controller",
-        name="generic_controller",
-        output="both",
-        emulate_tty=True,
-        parameters=[config_path, timeout_enable],
-        remappings=[],
-        ros_arguments=["--log-level", debug_arg],
-    )
-    nodes = [joy_node, controller_node]
-
-    return LaunchDescription(arguments + nodes)
+    return LaunchDescription(arguments + [OpaqueFunction(function=_launch_nodes)])

@@ -1,0 +1,20 @@
+generic_controller:
+  ros__parameters:
+    task:
+      arm:
+        interface_type: geometry_msgs/msg/TwistStamped
+        topic: /servo_node/delta_twist_cmds
+        frequency: 50.0
+        timeout_ns: 500000000
+        stop_burst: 5
+        enables: [turbo]
+        message:
+          twist:
+            linear:
+              x: forward
+              y: left
+              z: up
+            angular:
+              x: roll
+              y: pitch
+              z: yaw

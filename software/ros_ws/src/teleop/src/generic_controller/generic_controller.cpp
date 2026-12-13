@@ -1,440 +1,623 @@
 #include "generic_controller/generic_controller.hpp"
 
-#include <algorithm>
+#include <builtin_interfaces/msg/time.hpp>
 #include <cmath>
-#include <cstdint>
-#include <limits>
-#include <map>
+#include <functional>
+#include <rcl_interfaces/srv/list_parameters.hpp>
+#include <rosidl_runtime_cpp/message_initialization.hpp>
 #include <stdexcept>
 
+using rclcpp::ParameterType;
+namespace introspection = rosidl_typesupport_introspection_cpp;
+
 GenericController::GenericController(const rclcpp::NodeOptions& options)
-    : Node("generic_controller", options)
+    : rclcpp::Node("generic_controller", options)
 {
-    _axis_parsers.emplace(std::make_pair(
-        FORWARD_BASE_NAME, AxisParser(*this, FORWARD_BASE_NAME, true)));
-    _axis_parsers.emplace(
-        std::make_pair(TURN_BASE_NAME, AxisParser(*this, TURN_BASE_NAME, true)));
-    _axis_parsers.emplace(
-        std::make_pair(LIFT_BASE_NAME, AxisParser(*this, LIFT_BASE_NAME)));
-    _axis_parsers.emplace(
-        std::make_pair(TILT_BASE_NAME, AxisParser(*this, TILT_BASE_NAME)));
-    _axis_parsers.emplace(
-        std::make_pair(JAWS_BASE_NAME, AxisParser(*this, JAWS_BASE_NAME)));
-    _axis_parsers.emplace(
-        std::make_pair(ROTATE_BASE_NAME, AxisParser(*this, ROTATE_BASE_NAME)));
-    _axis_parsers.emplace(
-        std::make_pair(MAGNET_BASE_NAME, AxisParser(*this, MAGNET_BASE_NAME)));
-    _joy_subscription = this->create_subscription<sensor_msgs::msg::Joy>(
-        "joy", 10,
-        std::bind(&GenericController::_joy_callback, this,
-                  std::placeholders::_1));
-    _twist_publisher =
-        this->create_publisher<geometry_msgs::msg::TwistStamped>("joy_vel", 10);
-    _actuator_publisher = this->create_publisher<actuator_msgs::msg::Actuators>(
-        "bucket_actuators", 10);
-    if (this->declare_parameter("timeout_enable", "true") == "true")
+    _parse_device();
+    const std::optional<takeover_t> takeover = _parse_tasks();
+    _log_bindings();
+
+    for (const auto& [name, task] : _tasks)
     {
-        _joy_timeout_timer = this->create_wall_timer(
-            JOY_TIMEOUT,
-            std::bind(&GenericController::_joy_timeout_callback, this));
+        _create_runtime(name, task);
     }
-    _prev_received_joy_time = this->now();
-    RCLCPP_INFO(this->get_logger(), "Generic controller initialized");
+    if (takeover)
+    {
+        _create_takeover(*takeover);
+    }
+
+    _last_joy_time = now();
+    _joy_subscription = create_subscription<sensor_msgs::msg::Joy>(
+        "joy", QUEUE_DEPTH, std::bind(&GenericController::_joy_callback, this, std::placeholders::_1));
+    RCLCPP_INFO(get_logger(), "Generic controller initialized");
 }
 
-void GenericController::_joy_timeout_callback(void)
+GenericController::MessageBuffer::MessageBuffer(const introspection::MessageMembers* members)
+    : _members(members),
+      _storage((members->size_of_ + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t))
 {
-    static const auto timeout_length = rcl_time_point_value_t(
-        this->declare_parameter(TIMEOUT_LENGTH, 150000000));
-    RCLCPP_DEBUG_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-                          "Timeout length is %ld ns", timeout_length);
-    if ((this->now().nanoseconds() - _prev_received_joy_time.nanoseconds()) >
-        timeout_length)
+    _members->init_function(_storage.data(), rosidl_runtime_cpp::MessageInitialization::ALL);
+}
+
+GenericController::MessageBuffer::~MessageBuffer()
+{
+    _members->fini_function(_storage.data());
+}
+
+uint8_t* GenericController::MessageBuffer::get_data()
+{
+    return reinterpret_cast<uint8_t*>(_storage.data());
+}
+
+void GenericController::_parse_device()
+{
+    if (!get_parameter("device.name", _device_name))
     {
-        geometry_msgs::msg::TwistStamped twist_msg;
-        twist_msg.twist.linear.x = 0;
-        twist_msg.twist.angular.z = 0;
+        _device_name = "unnamed controller";
+    }
 
-        twist_msg.header.stamp = this->now();
-        // Publish twist message
-        _twist_publisher->publish(twist_msg);
-
-        actuator_msgs::msg::Actuators actuator_msg;
-        actuator_msg.velocity.push_back(0);
-        actuator_msg.velocity.push_back(0);
-        actuator_msg.velocity.push_back(0);
-        actuator_msg.velocity.push_back(0);
-
-        // note: inverted, so magnet is released when the button's pressed
-        actuator_msg.normalized.push_back(0);
-
-        actuator_msg.header.stamp = this->now();
-        // Publish actuator message
-        _actuator_publisher->publish(actuator_msg);
-
-        // Warn user if controller is disconnected
-        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-                             "Joy timeout, publishing zero to twist and actuators "
-                             "to stop movement safely");
+    _deadman = _parse_binding("device.deadman");
+    for (const auto& enable : _get_children("device.enables"))
+    {
+        _enables[enable] = _parse_binding("device.enables." + enable);
     }
 }
 
-void GenericController::_joy_callback(
-    const sensor_msgs::msg::Joy::SharedPtr msg)
+std::optional<GenericController::takeover_t> GenericController::_parse_tasks()
 {
-    _last_received_joy = msg;
-    _prev_received_joy_time = this->now();
-    double forward = _axis_parsers.at(FORWARD_BASE_NAME).get_value();
-    double turn = _axis_parsers.at(TURN_BASE_NAME).get_value();
-    double lift = _axis_parsers.at(LIFT_BASE_NAME).get_value();
-    double tilt = _axis_parsers.at(TILT_BASE_NAME).get_value();
-    double jaws = _axis_parsers.at(JAWS_BASE_NAME).get_value();
-    double rotate = _axis_parsers.at(ROTATE_BASE_NAME).get_value();
-    bool magnet = _axis_parsers.at(MAGNET_BASE_NAME).get_value() > 0.5;
-
-    RCLCPP_DEBUG_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-                          "Forward: %+2.2f, Turn: %+2.2f, Lift: %+2.2f, Tilt: "
-                          "%+2.2f, Jaws: %+2.2f, Rotate: %+2.2f, Magnet: %d",
-                          forward, turn, lift, tilt, jaws, rotate, magnet);
-
-    geometry_msgs::msg::TwistStamped twist_msg;
-    twist_msg.twist.linear.x = forward;
-    twist_msg.twist.angular.z = turn;
-
-    twist_msg.header.stamp = this->now();
-    // Publish twist message
-    _twist_publisher->publish(twist_msg);
-
-    actuator_msgs::msg::Actuators actuator_msg;
-    actuator_msg.velocity.push_back(lift);
-    actuator_msg.velocity.push_back(tilt);
-    actuator_msg.velocity.push_back(jaws);
-    actuator_msg.velocity.push_back(rotate);
-
-    // note: inverted, so magnet is released when the button's pressed
-    actuator_msg.normalized.push_back(magnet);
-
-    actuator_msg.header.stamp = this->now();
-    // Publish actuator message
-    _actuator_publisher->publish(actuator_msg);
-}
-
-GenericController::AxisParser::AxisParser(GenericController& parent,
-                                          const std::string& param_base_name,
-                                          bool has_enable)
-    : _parent(parent),
-      _param_base_name(param_base_name),
-      _has_enable(has_enable)
-{
-    using namespace rcl_interfaces::msg;
-
-    ParameterDescriptor axis_descriptor{};
-    axis_descriptor.type = ParameterType::PARAMETER_INTEGER;
-    axis_descriptor.description = "The analog axis to use for parsing";
-
-    ParameterDescriptor button_positive_descriptor{};
-    button_positive_descriptor.type = ParameterType::PARAMETER_INTEGER;
-    button_positive_descriptor.description =
-        "The button to use which will set the axis to its maximum";
-
-    ParameterDescriptor button_negative_descriptor{};
-    button_negative_descriptor.type = ParameterType::PARAMETER_INTEGER;
-    button_negative_descriptor.description =
-        "The button to use which will set the axis to its minimum";
-
-    _int_param_map = {
-        {"axis", {-1, axis_descriptor}},
-        {"button_positive", {-1, button_positive_descriptor}},
-        {"button_negative", {-1, button_negative_descriptor}},
-    };
-
-    ParameterDescriptor scaling_descriptor{};
-    scaling_descriptor.type = ParameterType::PARAMETER_DOUBLE;
-    scaling_descriptor.description = "The axis output scale";
-
-    ParameterDescriptor deadband_descriptor{};
-    deadband_descriptor.type = ParameterType::PARAMETER_DOUBLE;
-    deadband_descriptor.description =
-        "The deadband range for the axis. If positive is NaN, no deadband is "
-        "applied, and if negative is NaN, it default to negative positive "
-        "deadband";
-
-    ParameterDescriptor turbo_descriptor{};
-    turbo_descriptor.type = ParameterType::PARAMETER_DOUBLE;
-    turbo_descriptor.description = "Turbo scaling value";
-
-    _double_param_map = {
-        {"scaling",
-         {std::numeric_limits<double>::quiet_NaN(), scaling_descriptor}},
-        {"turbo", {std::numeric_limits<double>::quiet_NaN(), turbo_descriptor}},
-        {"deadband_positive", {0.08, deadband_descriptor}},
-        {"deadband_negative",
-         {std::numeric_limits<double>::quiet_NaN(), deadband_descriptor}}};
-
-    ParameterDescriptor follows_descriptor{};
-    follows_descriptor.type = ParameterType::PARAMETER_STRING;
-    follows_descriptor.description =
-        "The enable configuration to base initial parameters off of";
-    _string_param_map = {{"follows", {"", follows_descriptor}}};
-
-    _parent.declare_parameters(param_base_name, _int_param_map);
-    _parent.declare_parameters(param_base_name, _double_param_map);
-    _parent.declare_parameters(param_base_name, _string_param_map);
-
-    ParameterDescriptor hold_descriptor{};
-    hold_descriptor.type = ParameterType::PARAMETER_BOOL;
-    hold_descriptor.description =
-        "Whether or not to hold the previous value if no input received";
-    _parent.declare_parameter(param_base_name + ".hold", false, hold_descriptor);
-
-    if (has_enable)
+    for (const auto& task_name : _get_children("task"))
     {
-        std::string enable_name = param_base_name + ".enable";
-        std::string turbo_name = param_base_name + ".turbo_enable";
-        _parent._enable_parsers.emplace(
-            std::make_pair(enable_name, EnableParser(_parent, enable_name)));
-        _parent._enable_parsers.emplace(
-            std::make_pair(turbo_name, EnableParser(_parent, turbo_name)));
+        _tasks[task_name] = _parse_task(task_name);
     }
-}
-
-double GenericController::AxisParser::get_value()
-{
-    // Only .enable is a deadman switch not .turbo_enable
-    if (_has_enable &&
-        !_parent._enable_parsers.at(_param_base_name + ".enable").get_value())
-        return 0.0;
-
-    auto params = _resolve_params();
-
-    double axis_value = 0.0;
-    int axis_idx = params[AXIS_IDX].as_int();
-    bool has_analog_axis = axis_idx >= 0;
-    bool hold = _parent.get_parameter(_param_base_name + ".hold").as_bool();
-    if (has_analog_axis)
-        axis_value = _parent._last_received_joy->axes[axis_idx];
-
-    double scaling = params[SCALING_IDX].as_double();
-    if (_has_enable &&
-        _parent._enable_parsers.at(_param_base_name + ".turbo_enable")
-            .get_value())
+    if (_tasks.empty())
     {
-        scaling = params[TURBO_IDX].as_double();
-        if (!std::isfinite(scaling))
-            scaling = 2.0;
+        throw std::runtime_error("no task.* parameters: pass an output file");
     }
-    if (!std::isfinite(scaling))
-        scaling = 1.0;
 
-    double deadband_positive = params[DEADBAND_POSITIVE_IDX].as_double();
-    double deadband_negative = params[DEADBAND_NEGATIVE_IDX].as_double();
-    if (!std::isfinite(deadband_negative))
-        deadband_negative = -deadband_positive;
-
-    if (std::isfinite(deadband_positive))
+    std::optional<takeover_t> takeover;
+    for (const auto& [name, task] : _tasks)
     {
-        bool clamped =
-            axis_value < deadband_positive && axis_value > deadband_negative;
-        if (clamped)
-            axis_value = 0.0;
-        else if (axis_value > deadband_positive)
-            axis_value -= deadband_positive;
-        else if (axis_value < deadband_negative)
-            axis_value -= deadband_negative;
-
-        // re-normalize the axis value
-        if (!clamped)
+        _bind_task(name, task);
+        if (!task.takeover)
         {
-            if (axis_value > 0.0)
-                axis_value /= (1.0 - std::abs(deadband_positive));
-            else
-                axis_value /= (1.0 - std::abs(deadband_negative));
+            continue;
+        }
+        if (takeover)
+        {
+            throw std::runtime_error("more than one task sets takeover");
+        }
+        takeover = task.takeover;
+    }
+    return takeover;
+}
+
+void GenericController::_log_bindings() const
+{
+    RCLCPP_INFO(get_logger(), "%s: deadman on %s %ld", _device_name.c_str(),
+                _deadman.axis ? "axis" : "button", _deadman.axis ? *_deadman.axis : *_deadman.button);
+    for (const auto& [name, task] : _tasks)
+    {
+        RCLCPP_INFO(get_logger(), "%s: task '%s' -> %s [%s] at %.1f Hz", _device_name.c_str(),
+                    name.c_str(), task.topic.c_str(), task.type.c_str(), task.frequency);
+        for (const auto& field : task.fields)
+        {
+            const binding_t& binding = _bindings.at(name).at(field.control);
+            const std::string path =
+                field.index ? field.path + "[" + std::to_string(*field.index) + "]" : field.path;
+            RCLCPP_INFO(get_logger(), "  %s <- %s (%s %ld)", path.c_str(), field.control.c_str(),
+                        binding.axis ? "axis" : "button", binding.axis ? *binding.axis : *binding.button);
+        }
+    }
+}
+
+void GenericController::_create_runtime(const std::string& task_name, const task_t& task)
+{
+    auto runtime = std::make_unique<task_runtime_t>();
+    _load_typesupport(*runtime, task.type);
+    _prepare_fields(*runtime, task);
+
+    size_t stamp_offset = 0;
+    const auto* stamp = _find_member(runtime->members, "header.stamp", stamp_offset);
+    if (stamp && stamp->type_id_ == introspection::ROS_TYPE_MESSAGE && !stamp->is_array_)
+    {
+        runtime->stamp_offset = stamp_offset;
+    }
+
+    const auto timer_period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::duration<double>(1.0 / task.frequency));
+    runtime->publisher = create_generic_publisher(task.topic, task.type, rclcpp::QoS(QUEUE_DEPTH));
+    runtime->timer = create_wall_timer(timer_period,
+                                       [this, task_name]()
+                                       {
+                                           if (!_is_joy_live(_tasks.at(task_name)))
+                                           {
+                                               _publish_task(task_name);
+                                           }
+                                       });
+
+    _runtimes[task_name] = std::move(runtime);
+}
+
+void GenericController::_load_typesupport(task_runtime_t& runtime, const std::string& type)
+{
+    runtime.introspection_library =
+        rclcpp::get_typesupport_library(type, introspection::typesupport_identifier);
+    const auto* introspection_typesupport = rclcpp::get_message_typesupport_handle(
+        type, introspection::typesupport_identifier, *runtime.introspection_library);
+    runtime.members =
+        static_cast<const introspection::MessageMembers*>(introspection_typesupport->data);
+
+    runtime.cpp_library = rclcpp::get_typesupport_library(type, "rosidl_typesupport_cpp");
+    const auto* cpp_typesupport =
+        rclcpp::get_message_typesupport_handle(type, "rosidl_typesupport_cpp", *runtime.cpp_library);
+    runtime.serializer = std::make_unique<rclcpp::SerializationBase>(cpp_typesupport);
+
+    runtime.message = std::make_unique<MessageBuffer>(runtime.members);
+}
+
+void GenericController::_prepare_fields(task_runtime_t& runtime, const task_t& task)
+{
+    uint8_t* const base = runtime.message->get_data();
+    for (const auto& field : task.fields)
+    {
+        size_t offset = 0;
+        const auto* member = _find_member(runtime.members, field.path, offset);
+        _validate_field(member, task.type, field);
+        if (!field.index)
+        {
+            continue;
+        }
+        const bool is_fixed_size = member->array_size_ > 0 && !member->is_upper_bound_;
+        if (!is_fixed_size && member->size_function(base + offset) <= *field.index)
+        {
+            member->resize_function(base + offset, *field.index + 1);
         }
     }
 
-    bool button_positive = false;
-    if (int button = params[BUTTON_POSITIVE_IDX].as_int(); button >= 0)
-        button_positive = _parent._last_received_joy->buttons[button];
-
-    bool button_negative = false;
-    if (int button = params[BUTTON_NEGATIVE_IDX].as_int(); button >= 0)
-        button_negative = _parent._last_received_joy->buttons[button];
-
-    bool both_buttons = button_positive && button_negative;
-    if (!both_buttons)
+    for (const auto& field : task.fields)
     {
-        if (button_positive)
-            axis_value = 1.0;
-        if (button_negative)
-            axis_value = -1.0;
+        size_t offset = 0;
+        runtime.targets.push_back(_get_field_target(runtime, field));
+        runtime.types.push_back(_find_member(runtime.members, field.path, offset)->type_id_);
+    }
+}
+
+void GenericController::_validate_field(const introspection::MessageMember* member,
+                                        const std::string& type, const field_t& field)
+{
+    if (!member)
+    {
+        throw std::runtime_error(type + " has no field " + field.path);
+    }
+    if (member->type_id_ != introspection::ROS_TYPE_DOUBLE &&
+        member->type_id_ != introspection::ROS_TYPE_FLOAT)
+    {
+        throw std::runtime_error(type + ": " + field.path + " is not a float or double field");
+    }
+    if (member->is_array_ && !field.index)
+    {
+        throw std::runtime_error(type + ": " + field.path + " is an array, give a list");
+    }
+    if (!member->is_array_ && field.index)
+    {
+        throw std::runtime_error(type + ": " + field.path + " is not an array");
+    }
+    if (field.index && member->array_size_ > 0 && *field.index >= member->array_size_)
+    {
+        throw std::runtime_error(type + ": " + field.path + " holds at most " +
+                                 std::to_string(member->array_size_));
+    }
+}
+
+const introspection::MessageMember* GenericController::_find_member(
+    const introspection::MessageMembers* members, const std::string& path, size_t& offset)
+{
+    offset = 0;
+    size_t start = 0;
+    while (true)
+    {
+        const size_t dot = path.find('.', start);
+        const std::string name =
+            path.substr(start, dot == std::string::npos ? std::string::npos : dot - start);
+
+        const introspection::MessageMember* member = nullptr;
+        for (uint32_t i = 0; i < members->member_count_; ++i)
+        {
+            if (name == members->members_[i].name_)
+            {
+                member = &members->members_[i];
+                break;
+            }
+        }
+        if (!member)
+        {
+            return nullptr;
+        }
+
+        offset += member->offset_;
+        if (dot == std::string::npos)
+        {
+            return member;
+        }
+        if (member->type_id_ != introspection::ROS_TYPE_MESSAGE || member->is_array_)
+        {
+            return nullptr;
+        }
+        members = static_cast<const introspection::MessageMembers*>(member->members_->data);
+        start = dot + 1;
+    }
+}
+
+uint8_t* GenericController::_get_field_target(task_runtime_t& runtime, const field_t& field)
+{
+    size_t offset = 0;
+    const auto* member = _find_member(runtime.members, field.path, offset);
+    uint8_t* const target = runtime.message->get_data() + offset;
+    if (!field.index)
+    {
+        return target;
+    }
+    return static_cast<uint8_t*>(member->get_function(target, *field.index));
+}
+
+void GenericController::_create_takeover(const takeover_t& takeover)
+{
+    _armed_publisher = create_publisher<std_msgs::msg::Bool>(
+        ARMED_TOPIC, rclcpp::QoS(LATCHED_QUEUE_DEPTH).reliable().transient_local());
+    _lock_publisher = create_publisher<std_msgs::msg::Bool>(takeover.lock_topic, QUEUE_DEPTH);
+    _set_mode(control_mode::MANUAL);
+
+    _arm_service = create_service<trigger_t>(
+        takeover.arm_service, std::bind(&GenericController::_arm_callback, this,
+                                        std::placeholders::_1, std::placeholders::_2));
+    _take_control_service = create_service<trigger_t>(
+        takeover.take_control_service, std::bind(&GenericController::_take_control_callback, this,
+                                                 std::placeholders::_1, std::placeholders::_2));
+    _safety_timer =
+        create_wall_timer(SAFETY_INTERVAL, std::bind(&GenericController::_safety_callback, this));
+}
+
+void GenericController::_set_mode(control_mode mode)
+{
+    _mode = mode;
+    std_msgs::msg::Bool armed;
+    armed.data = mode == control_mode::AUTONOMY;
+    _armed_publisher->publish(armed);
+
+    std_msgs::msg::Bool lock;
+    lock.data = !armed.data;
+    _lock_publisher->publish(lock);
+}
+
+void GenericController::_safety_callback()
+{
+    std_msgs::msg::Bool lock;
+    lock.data = _mode != control_mode::AUTONOMY;
+    _lock_publisher->publish(lock);
+
+    if (count_publishers(ARMED_TOPIC) > 1)
+    {
+        RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), DUPLICATE_WARNING_PERIOD_MS,
+                              "Another generic_controller is running: whichever is in manual "
+                              "locks navigation out - stop one of them");
+    }
+}
+
+void GenericController::_arm_callback(const std::shared_ptr<trigger_t::Request> /*request*/,
+                                      std::shared_ptr<trigger_t::Response> response)
+{
+    if (_mode == control_mode::AUTONOMY)
+    {
+        response->success = true;
+        response->message = "already armed";
+        return;
+    }
+    const bool is_joy_fresh =
+        _last_joy && (now() - _last_joy_time) < rclcpp::Duration(JOY_STALE_TIME);
+    if (is_joy_fresh && _is_held(_deadman))
+    {
+        response->success = false;
+        response->message = "release the deadman first";
+        return;
+    }
+
+    for (const auto& [name, runtime] : _runtimes)
+    {
+        runtime->stops_remaining = 1;
+        _publish_task(name);
+    }
+    _set_mode(control_mode::AUTONOMY);
+    RCLCPP_INFO(get_logger(), "Autonomy armed");
+    response->success = true;
+    response->message = "autonomy armed: the gamepad is silent until the deadman is held";
+}
+
+void GenericController::_take_control_callback(
+    const std::shared_ptr<trigger_t::Request> /*request*/,
+    std::shared_ptr<trigger_t::Response> response)
+{
+    if (_mode == control_mode::AUTONOMY)
+    {
+        RCLCPP_WARN(get_logger(), "Operator took control (console)");
+        _set_mode(control_mode::MANUAL);
+        for (const auto& [name, task] : _tasks)
+        {
+            _runtimes.at(name)->stops_remaining = task.stop_burst;
+            _publish_task(name);
+        }
+    }
+    response->success = true;
+    response->message = "manual: autonomy is locked out; the gamepad drives while the deadman is held";
+}
+
+void GenericController::_joy_callback(const sensor_msgs::msg::Joy::SharedPtr joy)
+{
+    _last_joy = *joy;
+    _last_joy_time = now();
+
+    for (const auto& [name, task] : _tasks)
+    {
+        _publish_task(name);
+    }
+}
+
+bool GenericController::_is_joy_live(const task_t& task) const
+{
+    return _last_joy && (now() - _last_joy_time).nanoseconds() < task.timeout_ns;
+}
+
+void GenericController::_publish_task(const std::string& task_name)
+{
+    const task_t& task = _tasks.at(task_name);
+    task_runtime_t& runtime = *_runtimes.at(task_name);
+
+    const bool is_held = _is_joy_live(task) && _is_held(_deadman);
+    if (_mode == control_mode::AUTONOMY)
+    {
+        if (!is_held)
+        {
+            return;
+        }
+        RCLCPP_WARN(get_logger(), "Operator took control (deadman)");
+        _set_mode(control_mode::MANUAL);
+    }
+
+    if (is_held)
+    {
+        runtime.stops_remaining = task.stop_burst;
+    }
+    else if (runtime.stops_remaining > 0)
+    {
+        --runtime.stops_remaining;
     }
     else
-        axis_value = 0.0;
-
-    axis_value *= scaling;
-    bool should_update_analog_axis =
-        has_analog_axis && (!hold || (abs(axis_value) > 0));
-    if (button_positive || button_negative || should_update_analog_axis)
-        _last_value = axis_value;
-    else if (hold)
-        return _last_value;
-
-    return axis_value;
-}
-
-std::vector<rclcpp::Parameter>
-GenericController::AxisParser::_resolve_params()
-{
-    // TODO: Memoize this with invalidation on parameter changes
-    auto params = _parent.get_parameters(_get_param_names(_param_base_name));
-    // has an axis parser with that key
-    if (auto followed =
-            _parent._axis_parsers.find(params[FOLLOWS_IDX].as_string());
-        followed != _parent._axis_parsers.end())
     {
-        auto followed_params = followed->second._resolve_params();
-        if (auto axis = followed_params[AXIS_IDX]; axis.as_int() >= 0)
-            params[AXIS_IDX] = axis;
-        if (auto button_positive = followed_params[BUTTON_POSITIVE_IDX];
-            button_positive.as_int() >= 0)
-            params[BUTTON_POSITIVE_IDX] = button_positive;
-        if (auto button_negative = followed_params[BUTTON_NEGATIVE_IDX];
-            button_negative.as_int() >= 0)
-            params[BUTTON_NEGATIVE_IDX] = button_negative;
-        if (auto scaling = followed_params[SCALING_IDX];
-            std::isfinite(scaling.as_double()))
-            params[SCALING_IDX] = scaling;
-        if (auto deadband_positive = followed_params[DEADBAND_POSITIVE_IDX];
-            std::isfinite(deadband_positive.as_double()))
-            params[DEADBAND_POSITIVE_IDX] = deadband_positive;
-        if (auto deadband_negative = followed_params[DEADBAND_NEGATIVE_IDX];
-            std::isfinite(deadband_negative.as_double()))
-            params[DEADBAND_NEGATIVE_IDX] = deadband_negative;
-        if (auto turbo = followed_params[TURBO_IDX];
-            std::isfinite(turbo.as_double()))
-            params[TURBO_IDX] = turbo;
+        return;
     }
 
-    return params;
+    const std::map<std::string, double> values =
+        is_held ? _compute_values(task_name, task) : std::map<std::string, double>{};
+    _write_message(runtime, task, values);
+
+    rclcpp::SerializedMessage serialized;
+    runtime.serializer->serialize_message(runtime.message->get_data(), &serialized);
+    runtime.publisher->publish(serialized);
 }
 
-std::vector<std::string>
-GenericController::AxisParser::_get_param_names(const std::string& base_name)
+std::map<std::string, double> GenericController::_compute_values(const std::string& task_name,
+                                                                 const task_t& task) const
 {
-    return {base_name + ".axis",
-            base_name + ".button_positive",
-            base_name + ".button_negative",
-            base_name + ".scaling",
-            base_name + ".follows",
-            base_name + ".deadband_positive",
-            base_name + ".deadband_negative",
-            base_name + ".turbo"};
-}
-
-bool GenericController::AxisParser::_parent_has_all_params(
-    const std::string& follows_name)
-{
-    for (const auto& param : _get_param_names(follows_name))
-        if (!_parent.has_parameter(param))
-            return false;
-
-    return true;
-}
-
-bool GenericController::AxisParser::_parent_has_any_params(
-    const std::string& follows_name)
-{
-    for (const auto& param : _get_param_names(follows_name))
+    std::map<std::string, double> values;
+    for (const auto& [control, binding] : _bindings.at(task_name))
     {
-        if (_parent.has_parameter(param))
-            return true;
+        values[control] = _read_binding(binding) * _get_scale(binding, task);
     }
-
-    return false;
+    return values;
 }
 
-GenericController::EnableParser::EnableParser(
-    GenericController& parent, const std::string& param_base_name,
-    bool is_turbo)
-    : _parent(parent),
-      _param_base_name(param_base_name)
+double GenericController::_get_scale(const binding_t& binding, const task_t& task) const
 {
-    (void)is_turbo;
-    using namespace rcl_interfaces::msg;
-
-    auto [vals, was_inserted] = _parent._axis_parsers.emplace(
-        std::make_pair(param_base_name, AxisParser(parent, param_base_name)));
-    if (!was_inserted)
+    for (const auto& enable : task.enables)
     {
-        throw std::runtime_error("Failed to insert axis parser");
-    }
-
-    ParameterDescriptor threshold_descriptor{};
-    threshold_descriptor.type = ParameterType::PARAMETER_DOUBLE;
-    threshold_descriptor.description = "The threshold to compare against";
-    _parent.declare_parameter(param_base_name + ".threshold",
-                              std::numeric_limits<double>::quiet_NaN(),
-                              threshold_descriptor);
-
-    ParameterDescriptor is_less_than_descriptor{};
-    is_less_than_descriptor.type = ParameterType::PARAMETER_BOOL;
-    is_less_than_descriptor.description =
-        "Whether or not to enable when the axis value is less than the threshold";
-    _parent.declare_parameter(param_base_name + ".is_less_than", false,
-                              threshold_descriptor);
-
-    // if (is_turbo)
-    // {
-    //     ParameterDescriptor turbo_descriptor{};
-    //     turbo_descriptor.type = ParameterType::PARAMETER_DOUBLE;
-    //     turbo_descriptor.description = "";
-    //     _parent.declare_parameter(param_base_name + ".turbo_speed", 2.0,
-    //     turbo_descriptor);
-    // }
-}
-
-std::vector<rclcpp::Parameter>
-GenericController::EnableParser::_resolve_params()
-{
-    // TODO: Memoize this with invalidation on parameter changes
-    auto params = _parent.get_parameters(_get_param_names(_param_base_name));
-    // has an axis parser with that key
-    if (auto followed =
-            _parent._enable_parsers.find(params[FOLLOWS_IDX].as_string());
-        followed != _parent._enable_parsers.end())
-    {
-        auto followed_params = followed->second._resolve_params();
-        if (auto threshold = followed_params[THRESHOLD_IDX];
-            std::isfinite(threshold.as_double()))
+        if (binding.scaling.contains(enable) && _is_held(_enables.at(enable)))
         {
-            params[THRESHOLD_IDX] = threshold;
-            params[IS_LT_IDX] = followed_params[IS_LT_IDX];
+            return binding.scaling.at(enable);
+        }
+    }
+    return binding.scaling.at(DEFAULT_SCALING);
+}
+
+void GenericController::_write_message(task_runtime_t& runtime, const task_t& task,
+                                       const std::map<std::string, double>& values) const
+{
+    for (size_t i = 0; i < task.fields.size(); ++i)
+    {
+        const auto found = values.find(task.fields[i].control);
+        const double value = found == values.end() ? 0.0 : found->second;
+        if (runtime.types[i] == introspection::ROS_TYPE_FLOAT)
+        {
+            *reinterpret_cast<float*>(runtime.targets[i]) = static_cast<float>(value);
+        }
+        else
+        {
+            *reinterpret_cast<double*>(runtime.targets[i]) = value;
+        }
+    }
+    if (runtime.stamp_offset)
+    {
+        *reinterpret_cast<builtin_interfaces::msg::Time*>(runtime.message->get_data() +
+                                                          *runtime.stamp_offset) = now();
+    }
+}
+
+double GenericController::_read_binding(const binding_t& binding) const
+{
+    double value = 0.0;
+    if (binding.axis && static_cast<size_t>(*binding.axis) < _last_joy->axes.size())
+    {
+        value = _last_joy->axes[*binding.axis];
+    }
+    else if (binding.button && static_cast<size_t>(*binding.button) < _last_joy->buttons.size())
+    {
+        value = _last_joy->buttons[*binding.button];
+    }
+
+    if (binding.rest && binding.pressed)
+    {
+        value = (value - *binding.rest) / (*binding.pressed - *binding.rest);
+    }
+    if (std::abs(value) < binding.deadband)
+    {
+        value = 0.0;
+    }
+    if (binding.invert)
+    {
+        value = -value;
+    }
+    return value;
+}
+
+bool GenericController::_is_held(const binding_t& binding) const
+{
+    return _read_binding(binding) >= binding.threshold;
+}
+
+GenericController::task_t GenericController::_parse_task(const std::string& task_name) const
+{
+    const std::string prefix = "task." + task_name + ".";
+    task_t task;
+    task.type = get_parameter(prefix + "interface_type").as_string();
+    task.topic = get_parameter(prefix + "topic").as_string();
+    get_parameter(prefix + "frequency", task.frequency);
+    get_parameter(prefix + "timeout_ns", task.timeout_ns);
+    get_parameter(prefix + "stop_burst", task.stop_burst);
+
+    if (!_get_children(prefix + "takeover").empty())
+    {
+        const std::string takeover_prefix = prefix + "takeover.";
+        task.takeover = takeover_t{get_parameter(takeover_prefix + "lock_topic").as_string(),
+                                   get_parameter(takeover_prefix + "arm_service").as_string(),
+                                   get_parameter(takeover_prefix + "take_control_service").as_string()};
+    }
+
+    std::vector<std::string> enables;
+    if (get_parameter(prefix + "enables", enables))
+    {
+        task.enables.insert(enables.begin(), enables.end());
+    }
+
+    _parse_message(prefix + "message", "", task);
+    return task;
+}
+
+void GenericController::_parse_message(const std::string& parameter, const std::string& path,
+                                       task_t& task) const
+{
+    if (has_parameter(parameter))
+    {
+        const rclcpp::Parameter entry = get_parameter(parameter);
+        if (entry.get_type() == ParameterType::PARAMETER_STRING_ARRAY)
+        {
+            const std::vector<std::string> controls = entry.as_string_array();
+            for (size_t i = 0; i < controls.size(); ++i)
+            {
+                task.fields.push_back({path, i, controls[i]});
+            }
+        }
+        else
+        {
+            task.fields.push_back({path, std::nullopt, entry.as_string()});
+        }
+        return;
+    }
+    for (const auto& key : _get_children(parameter))
+    {
+        _parse_message(parameter + "." + key, path.empty() ? key : path + "." + key, task);
+    }
+}
+
+void GenericController::_bind_task(const std::string& task_name, const task_t& task)
+{
+    for (const auto& enable : task.enables)
+    {
+        if (!_enables.contains(enable))
+        {
+            throw std::runtime_error(_device_name + " has no device.enables." + enable +
+                                     " (task " + task_name + " uses it)");
         }
     }
 
-    return params;
+    auto& bindings = _bindings[task_name];
+    for (const auto& field : task.fields)
+    {
+        if (bindings.contains(field.control))
+        {
+            continue;
+        }
+        const std::string parameter = "device." + task_name + "." + field.control;
+        bindings[field.control] = _parse_binding(parameter);
+        if (!bindings[field.control].scaling.contains(DEFAULT_SCALING))
+        {
+            throw std::runtime_error(parameter + " needs scaling." + DEFAULT_SCALING);
+        }
+    }
 }
 
-std::vector<std::string> GenericController::EnableParser::_get_param_names(
-    const std::string& base_name)
+GenericController::binding_t GenericController::_parse_binding(const std::string& parameter) const
 {
-    return {base_name + ".follows", base_name + ".threshold",
-            base_name + ".is_less_than"};
+    if (_get_children(parameter).empty())
+    {
+        throw std::runtime_error(_device_name + " does not bind " + parameter);
+    }
+
+    const std::string prefix = parameter + ".";
+    binding_t binding;
+    int64_t index = 0;
+    if (get_parameter(prefix + "axis", index))
+    {
+        binding.axis = index;
+    }
+    if (get_parameter(prefix + "button", index))
+    {
+        binding.button = index;
+    }
+    double value = 0.0;
+    if (get_parameter(prefix + "rest", value))
+    {
+        binding.rest = value;
+    }
+    if (get_parameter(prefix + "pressed", value))
+    {
+        binding.pressed = value;
+    }
+    get_parameter(prefix + "deadband", binding.deadband);
+    get_parameter(prefix + "invert", binding.invert);
+    get_parameter(prefix + "threshold", binding.threshold);
+    get_parameters(prefix + "scaling", binding.scaling);
+
+    if (!binding.axis && !binding.button)
+    {
+        throw std::runtime_error(parameter + " needs axis or button");
+    }
+    return binding;
 }
 
-bool GenericController::EnableParser::get_value()
+std::vector<std::string> GenericController::_get_children(const std::string& prefix) const
 {
-    auto params = _resolve_params();
-
-    double threshold = params[THRESHOLD_IDX].as_double();
-    if (!std::isfinite(threshold))
-        threshold = 0.5;
-
-    bool is_less_than = params[IS_LT_IDX].as_bool();
-    double axis_value = _parent._axis_parsers.at(_param_base_name).get_value();
-    if (is_less_than)
-        return axis_value < threshold;
-    return axis_value > threshold;
+    std::set<std::string> keys;
+    const std::string dotted_prefix = prefix + ".";
+    const auto names =
+        list_parameters({prefix}, rcl_interfaces::srv::ListParameters::Request::DEPTH_RECURSIVE).names;
+    for (const auto& name : names)
+    {
+        if (name.rfind(dotted_prefix, 0) != 0)
+        {
+            continue;
+        }
+        const std::string suffix = name.substr(dotted_prefix.size());
+        keys.insert(suffix.substr(0, suffix.find('.')));
+    }
+    return {keys.begin(), keys.end()};
 }
 
 int main(int argc, char** argv)
@@ -442,17 +625,18 @@ int main(int argc, char** argv)
     rclcpp::init(argc, argv);
 
     rclcpp::NodeOptions node_options{};
+    node_options.allow_undeclared_parameters(true);
+    node_options.automatically_declare_parameters_from_overrides(true);
     try
     {
-        node_options.allow_undeclared_parameters(true);
         RCLCPP_INFO(rclcpp::get_logger("main"), "Starting generic controller node");
         auto node = std::make_shared<GenericController>(node_options);
         rclcpp::spin(node);
     }
-    catch (const std::exception& e)
+    catch (const std::exception& error)
     {
-        RCLCPP_ERROR(rclcpp::get_logger("main"),
-                     "Error running generic controller: %s", e.what());
+        RCLCPP_ERROR(rclcpp::get_logger("main"), "Error running generic controller: %s", error.what());
+        rclcpp::shutdown();
         return 1;
     }
 
