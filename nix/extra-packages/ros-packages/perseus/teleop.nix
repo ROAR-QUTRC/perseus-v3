@@ -24,7 +24,7 @@
 }:
 buildRosPackage rec {
   pname = "ros-jazzy-teleop";
-  version = "2.3.3";
+  version = "3.0.0";
 
   src = ./../../../../software/ros_ws/src/teleop;
 
