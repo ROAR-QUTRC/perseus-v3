@@ -13,7 +13,17 @@ Extra settings go after --.
 '''
 
 import argparse
+import subprocess 
+from pathlib import Path
 
+def clean():
+    # Run a command and capture its output as text
+    filePath = (Path(__file__).resolve().parent.parent/ "clean.bash")
+    subprocess.run(
+        [filePath],#executable and command ?
+        check=True #Raises a subprocess.CalledProcessError exception if the command exits with a non-zero status code.
+    )
+    
 def main()  : 
     parser = argparse.ArgumentParser(
             description = "Build, run and set up the Perseus rover software."
@@ -81,8 +91,14 @@ def main()  :
         help="Node to run from that package",
     )
 
+    
+
     args = parser.parse_args()
     print(args)
+
+    if args.command == "clean":
+        clean()
+    
     return 0 
 
 
