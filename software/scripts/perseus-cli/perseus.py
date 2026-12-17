@@ -1,5 +1,5 @@
-'''
-ROAR-ACT-36: Perseus CLI 
+"""
+ROAR-ACT-36: Perseus CLI
 
 A Python command called perseus (also per and p) that wraps ros2 run and ros2 launch and handles sourcing.
 Subcommands:
@@ -10,26 +10,39 @@ run
 launch
 It has to run both as a binary and as a standalone Python script, with full tab completion.
 Extra settings go after --.
-'''
+"""
 
 import argparse
-import subprocess 
+import subprocess
 from pathlib import Path
 
+
 def clean():
-    # Run a command and capture its output as text
-    filePath = (Path(__file__).resolve().parent.parent/ "clean.bash")
+    filePath = Path(__file__).resolve().parent.parent / "clean.bash"
+    print(filePath)
     subprocess.run(
-        [filePath],#executable and command ?
-        check=True #Raises a subprocess.CalledProcessError exception if the command exits with a non-zero status code.
+        [filePath],  # executable and command ?
+        check=True,  # Raises a subprocess.CalledProcessError exception if the command exits with a non-zero status code.
     )
-    
-def main()  : 
-    parser = argparse.ArgumentParser(
-            description = "Build, run and set up the Perseus rover software."
+
+
+def build(target):
+    #should this assume that you're already in the dev shell or should the cli enter it for you ? 
+    if target == "ros2":
+        filePath = Path(__file__).resolve().parent.parent.parent/"ros_ws"
+        subprocess.run(
+            ["colcon", "build"],
+            cwd=filePath,
+            check=True,
         )
 
-    # adds menu options in the CLI 
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Build, run and set up the Perseus rover software."
+    )
+
+    # adds menu options in the CLI
     subparsers = parser.add_subparsers(dest="command")
 
     build_parser = subparsers.add_parser(
@@ -54,11 +67,10 @@ def main()  :
 
     launch_parser = subparsers.add_parser(
         "launch",
-        help= "Start a ROS 2 launch file (wraps ros2 launch)",
+        help="Start a ROS 2 launch file (wraps ros2 launch)",
     )
 
-
-    # add arguemtns for parser output 
+    # add arguments for parser output
     build_parser.add_argument(
         "target",
         choices=["ros2", "webui"],
@@ -67,18 +79,18 @@ def main()  :
 
     setup_parser.add_argument(
         "target",
-        choices=["member","machine","simulation"],
-        help= "member: a club member's computer | machine: a rover machine | simulation: the simulator",
+        choices=["member", "machine", "simulation"],
+        help="member: a club member's computer | machine: a rover machine | simulation: the simulator",
     )
 
     launch_parser.add_argument(
         "package",
-        help= "ROS 2 package the launch file is in",
+        help="ROS 2 package the launch file is in",
     )
 
     launch_parser.add_argument(
         "launch_file",
-        help= "Launch file to start",
+        help="Launch file to start",
     )
 
     run_parser.add_argument(
@@ -91,17 +103,16 @@ def main()  :
         help="Node to run from that package",
     )
 
-    
-
     args = parser.parse_args()
     print(args)
 
     if args.command == "clean":
         clean()
-    
-    return 0 
+    elif args.command == "build":
+        build(args.target)
+
+    return 0
 
 
-if __name__ == '__main__':
-     
-  exit(main())
+if __name__ == "__main__":
+    exit(main())
