@@ -5,7 +5,6 @@ A Python command called perseus (also per and p) that wraps ros2 run and ros2 la
 Subcommands:
 clean
 build <ros2|webui>
-setup <member|machine|simulation>
 run
 launch
 It has to run both as a binary and as a standalone Python script, with full tab completion.
@@ -27,14 +26,69 @@ def clean():
 
 
 def build(target):
-    #should this assume that you're already in the dev shell or should the cli enter it for you ? 
+    # should this assume that you're already in the dev shell or should the cli enter it for you ?
     if target == "ros2":
-        filePath = Path(__file__).resolve().parent.parent.parent/"ros_ws"
+        filePath = Path(__file__).resolve().parent.parent.parent / "ros_ws"
         subprocess.run(
             ["colcon", "build"],
             cwd=filePath,
             check=True,
         )
+
+    elif target == "webui":
+        filePath = Path(__file__).resolve().parent.parent.parent / "web_ui"
+        subprocess.run(
+            ["vite", "build"],
+            cwd=filePath,
+            check=True,
+        )
+
+
+def setup(target):
+    repo_root = Path(__file__).resolve().parents[3]
+
+    if target == "member":
+        # The steps from member-setup.sh after it clones the repo.
+        # skip the clone because anyone running perseus already has it.
+        subprocess.run(
+            [repo_root / "software" / "scripts" / "nix-setup.sh"],
+            check=True,
+        )
+        subprocess.run(
+            ["devenv", "--profile", "dev", "allow"],
+            cwd=repo_root,
+            check=True,
+        )
+        print(
+            "Setup complete! cd out and back into perseus-v3 to load the environment."
+        )
+    else:
+        # No script exists for these yet; do we want to include the option for them later ?
+        print(f"perseus setup {target}: not available yet")
+
+
+def run(package, executable):
+    repo_root = Path(__file__).resolve().parents[3]
+    setup_file = repo_root / "software" / "ros_ws" / "install" / "setup.bash"
+
+    command = f"source {setup_file} && ros2 run {package} {executable}"
+
+    subprocess.run(
+        ["bash", "-c", command],
+        check=True,
+    )
+
+
+def launch(package, launch_file):
+    repo_root = Path(__file__).resolve().parents[3]
+    setup_file = repo_root / "software" / "ros_ws" / "install" / "setup.bash"
+
+    command = f"source {setup_file} && ros2 launch {package} {launch_file}"
+
+    subprocess.run(
+        ["bash", "-c", command],
+        check=True,
+    )
 
 
 def main():
@@ -106,10 +160,17 @@ def main():
     args = parser.parse_args()
     print(args)
 
-    if args.command == "clean":
-        clean()
-    elif args.command == "build":
-        build(args.target)
+    match args.command:
+        case "clean":
+            clean()
+        case "build":
+            build(args.target)
+        case "setup":
+            setup()
+        case "run":
+            run(args.package, args.executable)
+        case "launch":
+            launch(args.package, args.launch_file)
 
     return 0
 
