@@ -14,6 +14,7 @@ Extra settings go after --.
 import argparse
 import subprocess
 from pathlib import Path
+import sys
 
 
 def clean():
@@ -67,11 +68,14 @@ def setup(target):
         print(f"perseus setup {target}: not available yet")
 
 
-def run(package, executable):
+def run(package, executable, extra_args):
+    #extra_args is for all code after -- 
+    print(f"args is {extra_args}")
     repo_root = Path(__file__).resolve().parents[3]
     setup_file = repo_root / "software" / "ros_ws" / "install" / "setup.bash"
-
-    command = f"source {setup_file} && ros2 run {package} {executable}"
+    extra_text = " ".join(extra_args)
+    command = f"source {setup_file} && ros2 run {package} {executable} {extra_text}"
+    print(f"The command is {command}")
 
     subprocess.run(
         ["bash", "-c", command],
@@ -92,6 +96,22 @@ def launch(package, launch_file):
 
 
 def main():
+
+    print(sys.argv)
+    if "--" in sys.argv:
+        position = sys.argv.index("--")
+        print(f"-- is present at position : {position}")
+        before = sys.argv[1:position]
+        print(before)
+        after =  sys.argv[position+1:]
+        print(after)
+    else :
+        print("No -- present")
+        before = sys.argv[1:]
+        print(before)
+        after = [] 
+    
+
     parser = argparse.ArgumentParser(
         description="Build, run and set up the Perseus rover software."
     )
@@ -104,7 +124,7 @@ def main():
         help="Build the rover software (ROS 2 workspace or web UI)",
     )
 
-    clean_parser = subparsers.add_parser(
+    subparsers.add_parser(
         "clean",
         help="run clean.bash, which deletes the build folders",
     )
@@ -157,7 +177,7 @@ def main():
         help="Node to run from that package",
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(before)
     print(args)
 
     match args.command:
@@ -166,9 +186,9 @@ def main():
         case "build":
             build(args.target)
         case "setup":
-            setup()
+            setup(args.target)
         case "run":
-            run(args.package, args.executable)
+            run(args.package, args.executable, after)
         case "launch":
             launch(args.package, args.launch_file)
 
