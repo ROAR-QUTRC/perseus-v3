@@ -4,9 +4,9 @@ generic_controller:
       drive:
         interface_type: geometry_msgs/msg/TwistStamped
         topic: joy_vel
-        frequency: 20.0
-        timeout_ns: 500000000
-        stop_burst: 5
+        frequency: 20.0 # Hz, how often a stale /joy is checked
+        timeout_ns: 500000000 # 0.5 s without /joy counts as a dropped controller
+        stop_burst: 5 # zero messages sent after the deadman is released
         takeover:
           lock_topic: /teleop/navigation_lock
           arm_service: /teleop/arm_autonomy
