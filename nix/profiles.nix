@@ -34,10 +34,20 @@
       };
     };
 
-    zenoh = {
+    # Zenoh test topology: one gateway router per site, see software/networking/README.md
+    zenoh-base = {
       extends = [ "dev" ];
-      module = import ./profiles/zenoh.nix {
+      module = import ./profiles/zenoh-common.nix {
         inherit pkgs config lib;
+        site = "base";
+      };
+    };
+
+    zenoh-rover = {
+      extends = [ "dev" ];
+      module = import ./profiles/zenoh-common.nix {
+        inherit pkgs config lib;
+        site = "rover";
       };
     };
 

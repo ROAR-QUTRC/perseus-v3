@@ -1,59 +1,88 @@
-# Every machine that runs a Zenoh router, keyed by its hostname (what `hostname` prints).
+# Every machine on the Zenoh network, keyed by its hostname (what `hostname` prints).
 #
-# This is the one place to edit when a machine joins or leaves the network. ROS nodes never
-# leave their own machine: they connect only to the router on localhost, and the routers
-# carry traffic between machines.
-#
-# Machines are grouped into sites (the rover and the base station). Inside a site every
-# router dials every other router, a full mesh. Between sites, only the bridges talk: each
-# site has at most one host with `bridge = true`, and the bridges dial each other. Every
-# other router reaches the far site through its own site's bridge. So the rover-to-base link
-# carries exactly one router connection, big-brain <-> cookie.
-#
-# A machine that is not listed joins the site named by $ZENOH_SITE (default "base") as a
-# non-bridge. Its router dials that site's hosts, but no other router dials it.
-#
-# Later, after rmw_zenoh moves to zenoh >= 1.9, `site` maps to Zenoh's `region_name` and the
-# bridges become region gateways. See software/networking/README.md.
+# Topology (see software/networking/README.md):
+#   - Each site ("base", "rover") has exactly one gateway: a standalone zenohd router.
+#   - The two gateways are the only nodes that talk across the radio link. They dial each
+#     other on every radio subnet in `links`. Only one radio is up at a time.
+#   - Base station computes run ROS in peer mode: P2P with each other, plus a link to the
+#     base gateway.
+#   - Rover computes run ROS in client mode: the rover gateway brokers all their traffic.
+#   - A ROS node on the gateway machine itself connects to localhost.
 #
 # Fields:
-#   ip     - address the other routers dial to reach this host.
-#   site   - required: "rover" or "base" (any name works; hosts with the same name mesh).
-#   bridge - optional, default false: this host carries its site's link to other sites.
-#   port   - optional, default 7447. Must match listen/endpoints in
-#            zenoh_router_config.json5 on that host.
+#   site   - "base" or "rover". Later this becomes the Zenoh region_name.
+#   role   - "gateway" or "compute". One gateway per site.
+#   local  - gateways only: the address that this site's computes dial.
+#   <link> - gateways only: the address on each radio subnet named in `links`.
+#   ip     - computes, optional: informational; nothing dials a compute directly.
 {
-  # --- Rover ---
-  "big-brain" = {
-    ip = "192.168.2.11";
-    site = "rover";
-    bridge = true;
-  };
-  "medium-brain" = {
-    ip = "192.168.2.12";
-    site = "rover";
-  };
-  "small-brain" = {
-    ip = "192.168.2.15";
-    site = "rover";
-  };
+  # Radio subnets between the gateways, in the order the routers list them.
+  #   wifi24   - 2.4 GHz, 192.168.2.0/24
+  #   radio900 - 900 MHz, placeholder 192.168.3.0/24 until the real subnet is fixed
+  links = [
+    "wifi24"
+    "radio900"
+  ];
 
-  # --- Base station ---
-  # Dan's machine
-  cookie = {
-    ip = "192.168.2.50";
-    site = "base";
-    bridge = true;
-  };
+  # Port every gateway listens on.
+  port = 7447;
 
-  # Kelvin's laptop, on wifi (wlp18s0). When docked it is enp12s0 on 192.168.2.21 instead.
-  BoMachine = {
-    ip = "192.168.2.13";
-    site = "base";
-  };
+  hosts = {
+    # --- Test bench (Dan's Pi stands in for the rover, Dan's laptop for the base) ---
+    raspberrypi = {
+      site = "rover";
+      role = "gateway";
+      # bridge of the simulated rover computes (software/networking/sim/netns.sh)
+      local = "10.77.0.1";
+      # real DHCP address on wlan0 (2.4 GHz network); update if the lease changes
+      wifi24 = "192.168.2.68";
+      radio900 = "192.168.3.118";
+    };
+    cookie = {
+      site = "base";
+      role = "gateway";
+      local = "192.168.2.50";
+      wifi24 = "192.168.2.50";
+      radio900 = "192.168.3.50";
+    };
 
-  # Luca's machine
-  # <hostname> = { ip = "192.168.2.14"; site = "base"; };
-  # Shaan's machine
-  # <hostname> = { ip = "192.168.2.140"; site = "base"; };
+    # Simulated rover computes, network namespaces on the Pi (sim/netns.sh).
+    rover-c1 = {
+      site = "rover";
+      role = "compute";
+      ip = "10.77.0.11";
+    };
+    rover-c2 = {
+      site = "rover";
+      role = "compute";
+      ip = "10.77.0.12";
+    };
+
+    # --- Rover ---
+    # big-brain becomes the rover gateway on the real rover. While the bench uses
+    # raspberrypi as the rover gateway it stays a compute.
+    "big-brain" = {
+      site = "rover";
+      role = "compute";
+      ip = "192.168.2.11";
+    };
+    "medium-brain" = {
+      site = "rover";
+      role = "compute";
+      ip = "192.168.2.12";
+    };
+    "small-brain" = {
+      site = "rover";
+      role = "compute";
+      ip = "192.168.2.15";
+    };
+
+    # --- Base station ---
+    # Kelvin's laptop, on wifi (wlp18s0). When docked it is enp12s0 on 192.168.2.21 instead.
+    BoMachine = {
+      site = "base";
+      role = "compute";
+      ip = "192.168.2.13";
+    };
+  };
 }

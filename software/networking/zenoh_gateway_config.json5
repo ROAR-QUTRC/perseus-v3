@@ -1,0 +1,76 @@
+// Gateway router config, for standalone zenohd >= 1.9 (pkgs.zenoh).
+//
+// One gateway runs per site: base_computer at the base station, rover_compute on the rover.
+// The two gateways are the only Zenoh nodes that talk across the radio link.
+//   - base station computes run in peer mode (P2P with each other) and connect to the base
+//     gateway.
+//   - rover computes run in client mode and use the rover gateway as their broker.
+//
+// Everything per-machine (which gateway to dial, over which radio subnet) is injected at
+// start through ZENOH_CONFIG_OVERRIDE by nix/profiles/zenoh-common.nix. Keys left out here
+// take zenohd's 1.9 defaults. See software/networking/README.md.
+{
+  mode: "router",
+
+  connect: {
+    // Filled in per machine: the far site's gateway, on every radio subnet.
+    endpoints: [],
+    // Keep retrying forever; the far gateway (or the radio) may come up later.
+    timeout_ms: -1,
+    exit_on_failure: false,
+    retry: {
+      period_init_ms: 500,
+      period_max_ms: 2000,
+      period_increase_factor: 2,
+    },
+  },
+
+  listen: {
+    // All interfaces, so local computes and the far gateway can both reach it.
+    endpoints: ["tcp/[::]:7447"],
+    exit_on_failure: true,
+  },
+
+  scouting: {
+    // The host file is the whole topology: no multicast discovery.
+    multicast: {
+      enabled: false,
+    },
+    gossip: {
+      enabled: true,
+      multihop: false,
+      // Routers learn about other nodes through gossip but never dial one on their own.
+      // Peers may still dial each other directly (base station P2P).
+      autoconnect: { router: [], peer: ["router", "peer"] },
+    },
+  },
+
+  // rmw_zenoh needs timestamps for transient_local durability (PublicationCache).
+  timestamping: {
+    enabled: true,
+    drop_future_timestamp: false,
+  },
+
+  // Same as rmw_zenoh's default router config: long service calls at launch time.
+  queries_default_timeout: 600000,
+
+  transport: {
+    link: {
+      tx: {
+        // How long a silent link lives before it is declared dead (ms), and how many
+        // keep-alives are sent per lease. Tuned in stage 5 for radio failover.
+        lease: 10000,
+        keep_alive: 4,
+      },
+    },
+  },
+
+  // REST plugin off; the admin space is still reachable with z_get '@/**'.
+  adminspace: {
+    enabled: true,
+    permissions: {
+      read: true,
+      write: false,
+    },
+  },
+}
