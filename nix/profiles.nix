@@ -5,8 +5,25 @@
   inputs,
   ...
 }:
+let
+  zenohRouter = routerConfig: {
+    module = import ./profiles/zenoh-router.nix {
+      inherit pkgs config routerConfig;
+    };
+  };
+in
 {
   profiles = {
+    hostname = {
+      "big-brain" = zenohRouter "router_big_brain.json5";
+      "autonomy-brain" = zenohRouter "router_payloads.json5";
+    };
+
+    # Everything else: activated with --profile
+    base-hub = zenohRouter "router_base_hub.json5";
+    base-station = zenohRouter "router_base_laptops.json5";
+    payload = zenohRouter "router_payloads.json5";
+
     dev.module = import ./profiles/dev.nix {
       inherit pkgs config lib;
     };
