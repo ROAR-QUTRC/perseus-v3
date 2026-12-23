@@ -1,0 +1,75 @@
+{
+  mode: "router",
+
+  // Specify endpoints for router to look for to connect to
+  connect: {
+    // Timeout waiting for endpoint connection (0: no retry, -1: infinite timeout)
+    timeout_ms: { router: -1, peer: -1, client: 0 },
+
+    // Connect to medium-brain (primary compute)'s router
+    endpoints: ["tcp/192.168.2.12:7447"],
+
+    exit_on_failure: { router: false, peer: false, client: true },
+
+    retry: {
+      // Initial wait timeout until next connection attempt
+      period_init_ms: 1000,
+
+      // Maximum wait timeout until next connection attempt
+      period_max_ms: 4000,
+
+      // Multiplier for period wait timeout
+      period_increase_factor: 2,
+    },
+  },
+
+  // Specify endpoints to listen on
+  listen: {
+    // Timeout waiting for all listen endpoints (0: no retry, -1: infinite timeout)
+    // Accepts single value for router/peer/client
+    timeout_ms: 0,
+
+    endpoints: [
+      "tcp/[::]:7447", // Listen on all available network interfaces on port 7447
+    ],
+
+    exit_on_failure: true,
+
+    retry: {
+      // Initial wait timeout until next connection attempt
+      period_init_ms: 1000,
+
+      // Maximum wait timeout until next connection attempt
+      period_max_ms: 4000,
+
+      // Multiplier for period wait timeout
+      period_increase_factor: 2,
+    },
+  },
+
+  // Configure the session open behaviour
+  open: {
+    // Configure conditions to be met before session opens
+    return_conditions: {
+      // Session open waits to connect to scouted peers and routers before returning.
+      // When set to false, first publications and queries after session open from peers may be lost.
+      connect_scouted: true,
+      // Session open waits to receive initial declares from connected peers before returning.
+      // Setting to false may cause extra traffic at startup from peers.
+      declares: true,
+    },
+  },
+
+  // Configure scouting mechanisms and behaviours
+  scouting: {
+    // Disable multicast discovery
+    multicast: {
+      enabled: false,
+    },
+  },
+
+  gossip: {
+    enabled: true,
+    autoconnect: { router: [] }, // Prevent routers from autoconnecting unless specified above
+  },
+}
