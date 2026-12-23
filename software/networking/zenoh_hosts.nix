@@ -41,8 +41,9 @@
     cookie = {
       site = "base";
       role = "gateway";
-      local = "192.168.2.50";
-      wifi24 = "192.168.2.50";
+      # real DHCP address on wlp3s0 (2.4 GHz network); update if the lease changes
+      local = "192.168.2.119";
+      wifi24 = "192.168.2.119";
       radio900 = "192.168.3.50";
     };
 
