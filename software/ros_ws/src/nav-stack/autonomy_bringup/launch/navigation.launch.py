@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Launch the nodes nav2's global costmap depends on, but that nav2 itself does not provide.
 
 global_traversability turns FAST-LIO's accumulated map cloud (/Laser_map) into a

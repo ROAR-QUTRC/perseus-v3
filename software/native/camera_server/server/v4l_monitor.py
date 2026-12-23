@@ -1,6 +1,7 @@
 # v4l_monitor.py
 import os
 import threading
+
 import pyudev
 
 from server.message_types import Device
@@ -52,9 +53,7 @@ def _is_video_capture_device(dev, context):
     if device is None:
         return False
     caps = device.properties.get("ID_V4L_CAPABILITIES", "")
-    if "capture" not in caps:
-        return False
-    return True
+    return "capture" in caps
 
 
 # need a filter for usb cameras since raspberry pi encoder hardware gets /dev/videoXX entries

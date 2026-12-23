@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Launch the robot_localization EKF on its own.
 
 Fuses wheel odometry and IMU into a single state estimate and owns the

@@ -28,9 +28,8 @@ import os
 import select
 import sys
 
-from geometry_msgs.msg import Twist
-from geometry_msgs.msg import TwistStamped
 import rclpy
+from geometry_msgs.msg import Twist, TwistStamped
 from rclpy.clock import Clock
 from rclpy.qos import QoSProfile
 
@@ -85,9 +84,7 @@ def get_key(settings):
 
 def print_vels(target_linear_velocity, target_angular_velocity):
     print(
-        "currently:\tlinear velocity {0}\t angular velocity {1} ".format(
-            target_linear_velocity, target_angular_velocity
-        )
+        f"currently:\tlinear velocity {target_linear_velocity}\t angular velocity {target_angular_velocity} "
     )
 
 
@@ -104,13 +101,13 @@ def make_simple_profile(output_vel, input_vel, slop):
 
 def constrain(input_vel, low_bound, high_bound):
     if input_vel < low_bound:
-        input_vel = low_bound
+        input_vel_constrained = low_bound
     elif input_vel > high_bound:
-        input_vel = high_bound
+        input_vel_constrained = high_bound
     else:
-        input_vel = input_vel
+        input_vel_constrained = input_vel
 
-    return input_vel
+    return input_vel_constrained
 
 
 def check_linear_limit_velocity(velocity):
@@ -226,7 +223,8 @@ def main():
 
                 pub.publish(twist_stamped)
 
-    except Exception as e:
+    # I don't *think* this should even happen, but I don't want to make it less broad in case it dies
+    except Exception as e:  # noqa: BLE001
         print(e)
 
     finally:

@@ -1,6 +1,12 @@
-import sys
 import json
 import re
+import sys
+
+
+class HiCANException(Exception):
+    def __init__(self, message):
+        self.message = "HiCAN Generator Exception: " + message
+        super().__init__(self.message)
 
 
 def parse_enum_class(enum_class, key):
@@ -28,7 +34,7 @@ def main():
     arguments = sys.argv
     argc = len(arguments)
     if argc < 2:
-        raise Exception(
+        raise HiCANException(
             f"ERROR: Please supply the file path of hi_can_address.hpp. Args are: {arguments}"
         )
 
@@ -40,14 +46,14 @@ def main():
     try:
         with open(hi_can_address_filepath, "r") as hi_can_address_file:
             hi_can_address_content = hi_can_address_file.read()
-    except Exception as err:
+    except OSError as err:
         print(
             f"ERROR while opening and reading hi_can_address.hpp at {hi_can_address_filepath}: {err}"
         )
         sys.exit(1)
 
     if hi_can_address_content == "":
-        raise Exception("ERROR hi_can_address.hpp file is empty")
+        raise HiCANException("ERROR hi_can_address.hpp file is empty")
 
     hi_can_address_content_no_comments = re.sub(
         r"//.*?$|/\*.*?\*/",
@@ -102,7 +108,7 @@ def main():
                         parameters_for_groups[parameter_name.split("_")[0]] = parameters
 
                     # Generalised Parameter Matching
-                    for key, group in groups.items():
+                    for group in groups.values():
                         group_prefix = group["GROUP_NAME"].upper().split("_")[0]
 
                         # Match prefix (e.g., BANK_1 -> BANK)

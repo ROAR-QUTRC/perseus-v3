@@ -23,7 +23,7 @@ Mark the test with "x" if successful otherwise leave it blank. Test description 
 
 ## Photos / Screenshots
 
-<!-- 
-Configuartion of perseus during testing. This must include enough information to repeat testing setup.
+<!--
+Configuration of perseus during testing. This must include enough information to repeat testing setup.
 Recording or photos of the test succeeding.
 -->

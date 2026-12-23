@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Launch the localisation stack: FAST-LIO odometry fused by the EKF.
 
 Three pieces, and the split matters:
@@ -92,9 +91,8 @@ def launch_setup(context, *args, **kwargs):
     if is_sim:
         sim_overrides(params)
 
-    tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False)
-    yaml.dump(fast_lio_params, tmp)
-    tmp.close()
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as tmp:
+        yaml.dump(fast_lio_params, tmp)
 
     fast_lio_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(

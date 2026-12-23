@@ -1,12 +1,12 @@
-from dataclasses import dataclass, field
-from typing import Optional, cast
 import os
+import threading
+from dataclasses import dataclass, field
+from typing import cast
 
 import gi
-import threading
 
-from server.message_types import CameraEventType, VideoTransformType, Device
 from server.logger import log, log_level_type
+from server.message_types import CameraEventType, Device, VideoTransformType
 from server.v4l_monitor import DEV_DIR
 
 gi.require_version("GLib", "2.0")
@@ -16,7 +16,7 @@ gi.require_version("Gst", "1.0")
 # Formatter error E402 is silenced as the gi design pattern requires imports to be after the gi.require_version calls.
 # gi.require_version("GLib", "2.0") generates typelib data at runtime.
 # pylance throws an error (which we can ignore) on the following line due to this.
-from gi.repository import Gst, GLib  # noqa: E402 # type: ignore[reportMissingImports]
+from gi.repository import GLib, Gst  # type: ignore[reportMissingImports]
 
 
 @dataclass
@@ -25,8 +25,8 @@ class GstInstance:
     width: int
     height: int
     transform: VideoTransformType
-    pipeline: Optional[Gst.Pipeline] = field(repr=False)
-    redirect: Optional[Device] = None
+    pipeline: Gst.Pipeline | None = field(repr=False)
+    redirect: Device | None = None
 
 
 Gst.init()
@@ -200,7 +200,8 @@ def _on_gst_message(_, message: Gst.Message, instance: GstInstance):
                 structure = message.get_structure()
                 detail = structure.to_string() if structure is not None else ""
 
-    except Exception:
+    # Ignore the type of exception, because we want *all* exceptions
+    except Exception:  # noqa: BLE001
         # fall back to a raw structure dump if parsing failed for any reason
         structure = message.get_structure()
         detail = structure.to_string() if structure is not None else ""
@@ -220,15 +221,19 @@ def start_stream(event: CameraEventType, web_server_ip: str):
         return
     new_instance = GstInstance(
         device=device,
-        width=event.data.resolution["width"]
-        if event.data and event.data.resolution
-        else 640,
-        height=event.data.resolution["height"]
-        if event.data and event.data.resolution
-        else 480,
-        transform=event.data.transform
-        if event.data and event.data.transform
-        else "none",
+        width=(
+            event.data.resolution["width"]
+            if event.data and event.data.resolution
+            else 640
+        ),
+        height=(
+            event.data.resolution["height"]
+            if event.data and event.data.resolution
+            else 480
+        ),
+        transform=(
+            event.data.transform if event.data and event.data.transform else "none"
+        ),
         redirect=event.data.redirect if event.data else None,
         pipeline=None,
     )
@@ -236,7 +241,7 @@ def start_stream(event: CameraEventType, web_server_ip: str):
         event.data.forceRestart if event.data and event.data.forceRestart else False
     )
 
-    old_instance: Optional[GstInstance] = None
+    old_instance: GstInstance | None = None
     with gst_lock:
         existing = gst_instances.get(device.dev, None)
         if (
