@@ -69,10 +69,10 @@ to.
 
 ## Commands
 
-| Command             | What it does                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------- |
+| Command             | What it does                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------- |
 | `zenoh-router`      | Run this machine's router in the foreground (for example in a zellij pane). Ctrl-C stops it. |
-| `zenoh-router-stop` | Stop the background router that a `zenoh` shell started.                              |
+| `zenoh-router-stop` | Stop the background router that a `zenoh` shell started.                                     |
 
 Use one or the other. If a background router is already running, `zenoh-router` in the
 foreground fails because the port is in use.
@@ -236,23 +236,23 @@ would use. The first line the router prints shows it.
 
 ### Files
 
-| File                           | Purpose                                                               |
-| ------------------------------ | --------------------------------------------------------------------- |
-| `zenoh_hosts.nix`              | Hostname, IP, site and bridge flag for every router. Edit this one.   |
-| `zenoh_router_config.json5`    | Static router config, the same on every machine. Leave `connect.endpoints` empty. |
-| `zenoh_session_config.json5`   | Config for every ROS node: peer mode, connects to `localhost:7447`.   |
+| File                           | Purpose                                                                                |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| `zenoh_hosts.nix`              | Hostname, IP, site and bridge flag for every router. Edit this one.                    |
+| `zenoh_router_config.json5`    | Static router config, the same on every machine. Leave `connect.endpoints` empty.      |
+| `zenoh_session_config.json5`   | Config for every ROS node: peer mode, connects to `localhost:7447`.                    |
 | `../../nix/profiles/zenoh.nix` | The `zenoh` devenv profile: turns the host file into peer lists and starts the router. |
-| `../../nix/networking.nix`     | Sets `RMW_IMPLEMENTATION` and the two config paths for every profile. |
+| `../../nix/networking.nix`     | Sets `RMW_IMPLEMENTATION` and the two config paths for every profile.                  |
 
 ### Environment variables
 
-| Variable                      | Effect                                                                                                    |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `ZENOH_ROUTER_LOG`            | Router log level, default `zenoh=info`.                                                                   |
-| `RUST_LOG`                    | Log level for ROS nodes, default `zenoh=warn`.                                                            |
-| `ZENOH_HOST`                  | Make `zenoh-router` act as another listed host (testing).                                                 |
-| `ZENOH_SITE`                  | Site that an unlisted machine joins, default `base`.                                                      |
-| `ZENOH_ROUTER_EXTRA_OVERRIDE` | Extra `key=value` pairs for the router, separated by `;`, applied after the peer list.                    |
+| Variable                      | Effect                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `ZENOH_ROUTER_LOG`            | Router log level, default `zenoh=info`.                                                |
+| `RUST_LOG`                    | Log level for ROS nodes, default `zenoh=warn`.                                         |
+| `ZENOH_HOST`                  | Make `zenoh-router` act as another listed host (testing).                              |
+| `ZENOH_SITE`                  | Site that an unlisted machine joins, default `base`.                                   |
+| `ZENOH_ROUTER_EXTRA_OVERRIDE` | Extra `key=value` pairs for the router, separated by `;`, applied after the peer list. |
 
 The router gets its peer list through `ZENOH_CONFIG_OVERRIDE`. Never export that variable
 in a shell that runs ROS nodes, because the nodes read it too.
