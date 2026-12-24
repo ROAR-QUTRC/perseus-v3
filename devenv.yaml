@@ -6,7 +6,7 @@ inputs:
   nixpkgs: # use the nixpkgs from the ros overlay to ensure compatibility
     follows: nix-ros-overlay/nixpkgs
   nix-ros-workspace: # ros workspace overlay replaces buildEnv from the nix ros overlay
-    url: github:RandomSpaceship/nix-ros-workspace
+    url: github:ROAR-QUTRC/nix-ros-workspace
     inputs:
       nixpkgs:
         follows: nixpkgs

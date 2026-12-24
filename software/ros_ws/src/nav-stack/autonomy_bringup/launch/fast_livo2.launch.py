@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Launch FAST-LIVO2 (LiDAR-inertial-visual odometry) for the Perseus stack.
 
 FAST-LIVO2's visual front-end (via vikit_ros) reads the camera intrinsics from a

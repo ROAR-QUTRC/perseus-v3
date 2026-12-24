@@ -2,6 +2,7 @@
 """Open3D demo — visual proof that the Nix-managed Open3D install works."""
 
 import sys
+
 import numpy as np
 import open3d as o3d
 import plotly.graph_objects as go
@@ -117,7 +118,7 @@ def main():
             y=pts[:, 1],
             z=pts[:, 2],
             mode="markers",
-            marker=dict(size=1.5, color=rgb_strings),
+            marker={"size": 1.5, "color": rgb_strings},
             name=f"Helix ({len(pts)} pts)",
         )
     )
@@ -142,10 +143,10 @@ def main():
                 y=[0, end[1]],
                 z=[0, end[2]],
                 mode="lines+text",
-                line=dict(color=color, width=5),
+                line={"color": color, "width": 5},
                 text=["", label],
                 textposition="top center",
-                textfont=dict(size=14, color=color),
+                textfont={"size": 14, "color": color},
                 showlegend=False,
             )
         )
@@ -164,42 +165,42 @@ def main():
     )
 
     fig.update_layout(
-        title=dict(
-            text="<b>Open3D Demo</b> — Nix-managed build",
-            font=dict(size=22),
-        ),
+        title={
+            "text": "<b>Open3D Demo</b> — Nix-managed build",
+            "font": {"size": 22},
+        },
         annotations=[
-            dict(
-                text=stats_text,
-                xref="paper",
-                yref="paper",
-                x=0.01,
-                y=0.99,
-                xanchor="left",
-                yanchor="top",
-                showarrow=False,
-                font=dict(family="monospace", size=13, color="white"),
-                bgcolor="rgba(30,30,30,0.85)",
-                bordercolor="rgba(100,100,100,0.6)",
-                borderwidth=1,
-                borderpad=8,
-            ),
+            {
+                "text": stats_text,
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0.01,
+                "y": 0.99,
+                "xanchor": "left",
+                "yanchor": "top",
+                "showarrow": False,
+                "font": {"family": "monospace", "size": 13, "color": "white"},
+                "bgcolor": "rgba(30,30,30,0.85)",
+                "bordercolor": "rgba(100,100,100,0.6)",
+                "borderwidth": 1,
+                "borderpad": 8,
+            },
         ],
-        scene=dict(
-            xaxis_title="X",
-            yaxis_title="Y",
-            zaxis_title="Z",
-            aspectmode="data",
-            bgcolor="rgb(20,20,30)",
-        ),
+        scene={
+            "xaxis_title": "X",
+            "yaxis_title": "Y",
+            "zaxis_title": "Z",
+            "aspectmode": "data",
+            "bgcolor": "rgb(20,20,30)",
+        },
         paper_bgcolor="rgb(30,30,40)",
-        font=dict(color="white"),
-        legend=dict(
-            bgcolor="rgba(30,30,30,0.85)",
-            bordercolor="rgba(100,100,100,0.6)",
-            borderwidth=1,
-        ),
-        margin=dict(l=0, r=0, t=60, b=0),
+        font={"color": "white"},
+        legend={
+            "bgcolor": "rgba(30,30,30,0.85)",
+            "bordercolor": "rgba(100,100,100,0.6)",
+            "borderwidth": 1,
+        },
+        margin={"l": 0, "r": 0, "t": 60, "b": 0},
     )
 
     # --- Show in browser ---

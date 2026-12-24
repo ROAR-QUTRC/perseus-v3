@@ -1,21 +1,22 @@
 import json
-import sys
-from signal import signal, SIGINT
-import socketio
-from time import sleep
-from pydantic import ValidationError
 import os
+import sys
+from signal import SIGINT, signal
+from time import sleep
 
-from server.logger import log, enable_debug
-from server.v4l_monitor import start_v4l_monitor, stop_v4l_monitor
-from server.message_types import CameraEventType, Device
+import socketio
+from pydantic import ValidationError
+
 from server.gstreamer import (
-    start_stream,
     start_gst_thread,
-    stop_stream,
+    start_stream,
     stop_all_streams,
     stop_gst_main_loop,
+    stop_stream,
 )
+from server.logger import enable_debug, log
+from server.message_types import CameraEventType, Device
+from server.v4l_monitor import start_v4l_monitor, stop_v4l_monitor
 
 if os.getuid() == 0:
     log(
@@ -132,7 +133,7 @@ def main():
         try:
             sio.connect(f"http://{hostname}:{port}", {})
             log("Connected to web server socket")
-        except Exception as e:
+        except socketio.exceptions.ConnectionError as e:
             log("Connection error, please check the config. Retrying...", "ERROR")
             log(f"Error: {e}", "DEBUG")
             sleep(1)
@@ -174,7 +175,6 @@ def main():
                 start_stream(event, hostname)
             case "kill-stream":
                 stop_stream(event)
-                pass
 
             # ignore self sent messages
             case "group-description":
