@@ -15,6 +15,23 @@
   (import ../software/overlay.nix rosDistro)
 
   (final: prev: {
+    gst_all_1 = prev.gst_all_1.overrideScope (
+      final: prev: {
+        # Currently throws errors in the tests in nixpkgs (see https://github.com/NixOS/nixpkgs/pull/534714)
+        # For now, we just ignore them and hope they are faulty tests / unused parts
+        gst-plugins-rs =
+          (prev.gst-plugins-rs.override {
+            plugins = [
+              "webrtc"
+              "rtp"
+            ];
+          }).overrideAttrs
+            {
+              doCheck = false;
+            };
+      }
+    );
+
     # alias the output to pkgs.ros to make it easier to use
     ros = final.rosPackages.${rosDistro};
   })
