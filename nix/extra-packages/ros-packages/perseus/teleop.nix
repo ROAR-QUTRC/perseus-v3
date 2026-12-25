@@ -4,17 +4,29 @@
   buildRosPackage,
   actuator-msgs,
   ament-cmake,
+  ament-cmake-gtest,
   ament-cmake-python,
+  ament-index-python,
   backward-ros,
+  builtin-interfaces,
   geometry-msgs,
   joy,
+  launch-ros,
+  launch-testing,
+  launch-testing-ament-cmake,
+  rcl-interfaces,
   rclcpp,
   rclpy,
+  rcpputils,
+  rosidl-runtime-cpp,
+  rosidl-typesupport-introspection-cpp,
   sensor-msgs,
+  std-msgs,
+  std-srvs,
 }:
 buildRosPackage rec {
   pname = "ros-jazzy-teleop";
-  version = "2.3.3";
+  version = "3.0.0";
 
   src = ./../../../../software/ros_ws/src/teleop;
 
@@ -23,14 +35,28 @@ buildRosPackage rec {
     ament-cmake
     ament-cmake-python
   ];
+  checkInputs = [
+    ament-cmake-gtest
+    ament-index-python
+    launch-ros
+    launch-testing
+    launch-testing-ament-cmake
+    rcl-interfaces
+  ];
   propagatedBuildInputs = [
     actuator-msgs
     backward-ros
+    builtin-interfaces
     geometry-msgs
     joy
     rclcpp
     rclpy
+    rcpputils
+    rosidl-runtime-cpp
+    rosidl-typesupport-introspection-cpp
     sensor-msgs
+    std-msgs
+    std-srvs
   ];
   nativeBuildInputs = [
     ament-cmake

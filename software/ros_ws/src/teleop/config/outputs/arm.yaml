@@ -1,0 +1,20 @@
+generic_controller:
+  ros__parameters:
+    task:
+      arm:
+        interface_type: geometry_msgs/msg/TwistStamped
+        topic: /servo_node/delta_twist_cmds
+        deadman: deadman # enable that must be held to publish
+        frequency: 50.0 # Hz, how often a stale /joy is checked
+        timeout_ns: 500000000 # 0.5 s without /joy counts as a dropped controller
+        stop_burst: 5 # zero messages sent after the deadman is released
+        message:
+          twist:
+            linear:
+              x: arm_forward
+              y: arm_left
+              z: arm_up
+            angular:
+              x: arm_roll
+              y: arm_pitch
+              z: arm_yaw

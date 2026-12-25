@@ -1,0 +1,26 @@
+generic_controller:
+  ros__parameters:
+    task:
+      drive:
+        interface_type: geometry_msgs/msg/TwistStamped
+        topic: joy_vel
+        deadman: deadman # enable that must be held to publish
+        frequency: 20.0 # Hz, how often a stale /joy is checked
+        timeout_ns: 500000000 # 0.5 s without /joy counts as a dropped controller
+        stop_burst: 5 # zero messages sent after the deadman is released
+        message:
+          twist:
+            linear:
+              x: drive_forward
+            angular:
+              z: drive_turn
+      bucket:
+        interface_type: actuator_msgs/msg/Actuators
+        topic: bucket_actuators
+        deadman: deadman # enable that must be held to publish
+        frequency: 20.0 # Hz, how often a stale /joy is checked
+        timeout_ns: 500000000 # 0.5 s without /joy counts as a dropped controller
+        stop_burst: 5 # zero messages sent after the deadman is released
+        message:
+          velocity: [bucket_lift, bucket_tilt, bucket_jaws, bucket_rotate]
+          normalized: [bucket_magnet]

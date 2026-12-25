@@ -1,0 +1,96 @@
+joy_node:
+  ros__parameters:
+    autorepeat_rate: 50.0 # Hz, republish /joy while held, sets the output rate
+    deadzone: 0.0 # off, deadband is set per control below
+generic_controller:
+  ros__parameters:
+    device:
+      name: "Dualsense"
+      enables:
+        deadman:
+          axis: 2 # L2
+          rest: 1.0 # trigger released
+          pressed: -1.0 # trigger fully pressed
+          condition:
+            threshold: 0.75 # held past 75% travel
+        turbo:
+          priority: 0 # lowest wins when several enables are held
+          axis: 5 # R2
+          rest: 1.0
+          pressed: -1.0
+          condition:
+            threshold: 0.75
+      inputs:
+        # drive
+        drive_forward:
+          axis: 1 # left stick up/down
+          deadband: 0.08 # ignore stick drift under 8%
+          scaling:
+            default: 0.7 # m/s at full stick
+            turbo: 2.5
+        drive_turn:
+          axis: 0 # left stick left/right
+          deadband: 0.08
+          scaling:
+            default: 0.5 # rad/s at full stick
+            turbo: 2.5
+        # arm
+        arm_forward:
+          axis: 1 # left stick up/down
+          deadband: 0.08
+          scaling:
+            default: 0.3 # output at full stick
+            turbo: 1.0
+        arm_left:
+          axis: 0 # left stick left/right
+          deadband: 0.08
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        arm_up:
+          axis: 4 # right stick up/down
+          deadband: 0.08
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        arm_yaw:
+          axis: 3 # right stick left/right
+          deadband: 0.08
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        arm_pitch:
+          axis: 7 # d-pad up/down
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        arm_roll:
+          axis: 6 # d-pad left/right
+          scaling:
+            default: 0.3
+            turbo: 1.0
+        # bucket
+        bucket_lift:
+          axis: 4 # right stick up/down
+          scaling:
+            default: 0.1 # output at full stick
+        bucket_tilt:
+          axis: 3 # right stick left/right
+          invert: true
+          scaling:
+            default: 0.1
+        bucket_jaws:
+          axis: 7 # d-pad up/down
+          scaling:
+            default: 0.1
+        bucket_rotate:
+          axis: 6 # d-pad left/right
+          invert: true
+          scaling:
+            default: 0.5
+        bucket_magnet:
+          button: 0 # cross
+          rest: 1.0 # magnet on when cross is released
+          pressed: 0.0 # magnet off while cross is held
+          scaling:
+            default: 1.0

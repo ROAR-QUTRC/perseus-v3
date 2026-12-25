@@ -29,8 +29,10 @@ pkgs.mkShell {
           # Dependencies from package.xml files
           actuator-msgs
           ament-cmake
+          ament-cmake-gtest
           ament-cmake-python
           ament-index-cpp
+          ament-index-python
           ament-lint-auto
           ament-lint-common
           backward-ros
@@ -49,6 +51,9 @@ pkgs.mkShell {
           joint-state-broadcaster
           joint-state-publisher-gui
           joy
+          launch-ros
+          launch-testing
+          launch-testing-ament-cmake
           mecanum-drive-controller
           nav-msgs
           navigation2
@@ -62,6 +67,7 @@ pkgs.mkShell {
           rclcpp-components
           rclcpp-lifecycle
           rclpy
+          rcpputils
           realsense2-camera
           realsense2-description
           robot-localization
@@ -70,11 +76,14 @@ pkgs.mkShell {
           ros2launch
           rosidl-default-generators
           rosidl-default-runtime
+          rosidl-runtime-cpp
+          rosidl-typesupport-introspection-cpp
           rplidar-ros
           rviz2
           sensor-msgs
           slam-toolbox
           std-msgs
+          std-srvs
           tf2
           tf2-geometry-msgs
           tf2-ros

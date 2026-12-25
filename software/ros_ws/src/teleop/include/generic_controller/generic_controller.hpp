@@ -1,107 +1,85 @@
 #pragma once
 
-#include <actuator_msgs/msg/actuators.hpp>
-#include <chrono>
-#include <geometry_msgs/msg/twist_stamped.hpp>
+/**
+ * @file generic_controller.hpp
+ * @brief YAML-driven gamepad node that publishes any ROS message and calls any ROS service.
+ */
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joy.hpp>
 #include <string>
+#include <vector>
 
+#include "generic_controller/controller_config.hpp"
+#include "generic_controller/runtime_message.hpp"
+
+/**
+ * @brief Turns /joy into the topics and service calls described by the config.
+ *
+ * On every /joy message it publishes each topic task whose deadman is held and calls each service
+ * whose trigger was just pressed. Until the first /joy message arrives, or if an axis or button is
+ * missing from it, enables are not held and inputs are 0.
+ *
+ * - controller_config reads and checks the YAML.
+ * - RuntimeMessage writes the input values into a message type loaded by name.
+ */
 class GenericController : public rclcpp::Node
 {
 public:
-    explicit GenericController(
-        const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
+    /**
+     * @throws std::runtime_error if the config is missing or invalid, or names an unknown type or field.
+     */
+    explicit GenericController(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
 
 private:
-    friend class AxisParser;
-    friend class EnableParser;
-
-    class EnableParser;
-    class AxisParser
+    struct topic_output_t
     {
-    public:
-        AxisParser(GenericController& parent, const std::string& param_base_name,
-                   bool has_enable = false);
-
-        double get_value();
-
-    private:
-        std::vector<rclcpp::Parameter> _resolve_params();
-        static std::vector<std::string>
-        _get_param_names(const std::string& base_name);
-        bool _parent_has_all_params(const std::string& follows_name);
-        bool _parent_has_any_params(const std::string& follows_name);
-
-        static constexpr size_t AXIS_IDX = 0;
-        static constexpr size_t BUTTON_POSITIVE_IDX = 1;
-        static constexpr size_t BUTTON_NEGATIVE_IDX = 2;
-        static constexpr size_t SCALING_IDX = 3;
-        static constexpr size_t FOLLOWS_IDX = 4;
-        static constexpr size_t DEADBAND_POSITIVE_IDX = 5;
-        static constexpr size_t DEADBAND_NEGATIVE_IDX = 6;
-        static constexpr size_t TURBO_IDX = 7;
-
-        std::map<std::string,
-                 std::pair<int, rcl_interfaces::msg::ParameterDescriptor>>
-            _int_param_map;
-        std::map<std::string,
-                 std::pair<double, rcl_interfaces::msg::ParameterDescriptor>>
-            _double_param_map;
-        std::map<std::string,
-                 std::pair<std::string, rcl_interfaces::msg::ParameterDescriptor>>
-            _string_param_map;
-
-        GenericController& _parent;
-        const std::string _param_base_name;
-        bool _has_enable;
-        double _last_value = 0.0;
+        controller_config::topic_task_t task;
+        std::unique_ptr<RuntimeMessage> message;
+        rclcpp::GenericPublisher::SharedPtr publisher;
+        rclcpp::TimerBase::SharedPtr timeout_timer;
+        int64_t stops_remaining = 0;
     };
 
-    class EnableParser
+    struct service_output_t
     {
-    public:
-        EnableParser(GenericController& parent, const std::string& param_base_name,
-                     bool is_turbo = false);
-
-        bool get_value();
-
-    private:
-        std::vector<rclcpp::Parameter> _resolve_params();
-        static std::vector<std::string>
-        _get_param_names(const std::string& base_name);
-
-        static constexpr size_t FOLLOWS_IDX = 0;
-        static constexpr size_t THRESHOLD_IDX = 1;
-        static constexpr size_t IS_LT_IDX = 2;
-
-        GenericController& _parent;
-        const std::string _param_base_name;
+        controller_config::service_task_t task;
+        std::unique_ptr<RuntimeMessage> request;
+        rclcpp::GenericClient::SharedPtr client;
+        // Starts true so a trigger that is already held when the node starts doesn't call the service.
+        bool was_triggered = true;
     };
-    void _joy_timeout_callback(void);
-    void _joy_callback(const sensor_msgs::msg::Joy::SharedPtr msg);
 
-    static constexpr std::string FORWARD_BASE_NAME = "drive.forward";
-    static constexpr std::string TURN_BASE_NAME = "drive.turn";
-    static constexpr std::string LIFT_BASE_NAME = "bucket.lift";
-    static constexpr std::string TILT_BASE_NAME = "bucket.tilt";
-    static constexpr std::string JAWS_BASE_NAME = "bucket.jaws";
-    static constexpr std::string ROTATE_BASE_NAME = "bucket.rotate";
-    static constexpr std::string MAGNET_BASE_NAME = "bucket.magnet";
-    static constexpr std::string TIMEOUT_LENGTH = "timeout_ns";
+    static constexpr size_t QUEUE_DEPTH = 10;
 
-    static constexpr auto JOY_TIMEOUT = std::chrono::milliseconds(100);
+    void _create_topic_output(const std::string& name, const controller_config::topic_task_t& task);
+    void _create_service_output(const std::string& name, const controller_config::service_task_t& task);
+    void _log_fields(const std::vector<controller_config::field_t>& fields) const;
 
+    void _joy_callback(const sensor_msgs::msg::Joy::SharedPtr joy);
+    bool _is_joy_live(const topic_output_t& output) const;
+    void _update_topic(topic_output_t& output);
+    void _update_service(service_output_t& output);
+
+    /** @brief Whether an enable, and the one it depends on, are held. */
+    bool _is_held(const std::string& enable_name) const;
+    /** @brief The scaled value for a field, or 1 and 0 for an enable. 0 if its deadman isn't held. */
+    double _get_value(const controller_config::field_t& field) const;
+    /** @brief One value per field, in the same order. */
+    std::vector<double> _get_values(const std::vector<controller_config::field_t>& fields) const;
+    std::optional<double> _read_source(const controller_config::source_t& source) const;
+    double _get_scale(const controller_config::input_t& input) const;
+
+    controller_config::config_t _config;
+    sensor_msgs::msg::Joy _joy;
+    std::map<std::string, topic_output_t> _topic_outputs;
+    std::map<std::string, service_output_t> _service_outputs;
+
+    rclcpp::Time _last_joy_time;
     rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr _joy_subscription;
-    rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr
-        _twist_publisher;
-    rclcpp::Publisher<actuator_msgs::msg::Actuators>::SharedPtr
-        _actuator_publisher;
-    rclcpp::TimerBase::SharedPtr _joy_timeout_timer;
-
-protected:
-    sensor_msgs::msg::Joy::SharedPtr _last_received_joy;
-    rclcpp::Time _prev_received_joy_time;
-    std::map<std::string, AxisParser> _axis_parsers;
-    std::map<std::string, EnableParser> _enable_parsers;
 };
