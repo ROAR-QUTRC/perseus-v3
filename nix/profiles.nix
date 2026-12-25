@@ -14,15 +14,19 @@ let
 in
 {
   profiles = {
+    # Computes ctivated automatically by hostname
     hostname = {
-      "big-brain" = zenohRouter "router_big_brain.json5";
-      "autonomy-brain" = zenohRouter "router_payloads.json5";
+      "medium-brain".extends = [ "primary" ];
+      "autonomy-brain".extends = [ "payload" ];
     };
 
-    # Everything else: activated with --profile
+    # Zenoh router for each role
+    primary = zenohRouter "router_primary.json5";
+    payload = zenohRouter "router_payloads.json5";
     base-hub = zenohRouter "router_base_hub.json5";
     base-station = zenohRouter "router_base_laptops.json5";
-    payload = zenohRouter "router_payloads.json5";
+    # Backup for when the hub is down
+    base-station-direct = zenohRouter "router_base_laptops_direct.json5";
 
     dev.module = import ./profiles/dev.nix {
       inherit pkgs config lib;
