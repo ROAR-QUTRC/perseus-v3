@@ -28,6 +28,7 @@ rec {
       nav2-msgs
       nav2-rviz-plugins
       nav2-util
+      rmw-zenoh-cpp
       rmw-cyclonedds-cpp
       rosbag2
       rosbridge-suite
@@ -77,8 +78,8 @@ rec {
       forceReleaseDomainId = true;
 
       postShellHook = ''
-        # use CycloneDDS ROS middleware
-        export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+        # use Zenoh ROS middleware
+        export RMW_IMPLEMENTATION=rmw_zenoh_cpp
         # enable coloured ros2 launch output
         export RCUTILS_COLORIZED_OUTPUT=1
         # fix locale issues

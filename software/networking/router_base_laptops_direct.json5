@@ -1,0 +1,55 @@
+{
+  mode: "router",
+
+  connect: {
+    endpoints: ["tcp/192.168.2.12:7447"], // primary
+    timeout_ms: { router: -1, peer: -1, client: 0 }, // -1 retry forever, 0 try once
+    exit_on_failure: { router: false, peer: false, client: true }, // exit if timeout_ms runs out
+  },
+
+  listen: {
+    endpoints: ["tcp/[::]:7447"], // all interfaces, IPv4 and IPv6, ROS default port
+  },
+
+  scouting: {
+    multicast: { enabled: false }, // no automatic LAN discovery, ROS default
+    gossip: {
+      // share known nodes over existing connections
+      enabled: true,
+      target: { router: ["router", "peer"], peer: ["router"] }, // node types to send gossip to
+      autoconnect: { router: [], peer: ["router", "peer"] }, // node types to connect to when discovered, [] is none
+    },
+  },
+
+  timestamping: { enabled: { router: true, peer: true, client: true } }, // required for transient_local topics
+
+  queries_default_timeout: 600000, // ms, includes service calls, ROS default
+
+  transport: {
+    unicast: {
+      open_timeout: 60000, // ms to open a connection, ROS default
+      accept_timeout: 60000, // ms to accept a connection, ROS default
+      accept_pending: 10000, // max connections mid handshake, ROS default
+      max_sessions: 10000, // max open connections, ROS default
+    },
+    link: {
+      tx: {
+        lease: 60000, // ms of silence before a link is dropped, ROS default
+        keep_alive: 2, // messages per lease, one every 30 s, ROS default
+      },
+    },
+    shared_memory: {
+      enabled: false, // ROS default, settings below unused while false
+      transport_optimization: {
+        pool_size: 50331648, // bytes (48 MiB), ROS default
+        message_size_threshold: 512, // min bytes to use shared memory, ROS default
+      },
+    },
+  },
+
+  adminspace: {
+    // router status over Zenoh, for monitoring
+    enabled: true,
+    permissions: { read: true, write: false }, // write: false blocks remote config changes
+  },
+}

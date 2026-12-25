@@ -1,0 +1,6 @@
+# Track IPs for routers
+# Ideally in the future JSON5 configs will lookup this register instead of requiring hard-coded IPs.
+routers:
+  medium_brain: "192.168.2.12:7447"
+  autonomy_brain: "192.168.2.18:7447"
+  base_hub: "192.168.2.10"
