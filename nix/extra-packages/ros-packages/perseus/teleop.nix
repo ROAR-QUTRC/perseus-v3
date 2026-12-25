@@ -4,6 +4,7 @@
   buildRosPackage,
   actuator-msgs,
   ament-cmake,
+  ament-cmake-gtest,
   ament-cmake-python,
   ament-index-python,
   backward-ros,
@@ -13,6 +14,7 @@
   launch-ros,
   launch-testing,
   launch-testing-ament-cmake,
+  rcl-interfaces,
   rclcpp,
   rclpy,
   rcpputils,
@@ -34,10 +36,12 @@ buildRosPackage rec {
     ament-cmake-python
   ];
   checkInputs = [
+    ament-cmake-gtest
     ament-index-python
     launch-ros
     launch-testing
     launch-testing-ament-cmake
+    rcl-interfaces
   ];
   propagatedBuildInputs = [
     actuator-msgs
