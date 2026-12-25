@@ -1,5 +1,5 @@
 {
-  mode: "router", // only the router values below apply
+  mode: "router",
 
   connect: {
     endpoints: ["tcp/192.168.2.12:7447"], // primary
@@ -23,26 +23,26 @@
 
   timestamping: { enabled: { router: true, peer: true, client: true } }, // required for transient_local topics
 
-  queries_default_timeout: 600000, // ms, includes service calls, ROS default (Zenoh 10000)
+  queries_default_timeout: 600000, // ms, includes service calls, ROS default
 
   transport: {
     unicast: {
-      open_timeout: 60000, // ms to open a connection, ROS default (Zenoh 10000)
-      accept_timeout: 60000, // ms to accept a connection, ROS default (Zenoh 10000)
-      accept_pending: 10000, // max connections mid handshake, ROS default (Zenoh 100)
-      max_sessions: 10000, // max open connections, ROS default (Zenoh 1000)
+      open_timeout: 60000, // ms to open a connection, ROS default
+      accept_timeout: 60000, // ms to accept a connection, ROS default
+      accept_pending: 10000, // max connections mid handshake, ROS default
+      max_sessions: 10000, // max open connections, ROS default
     },
     link: {
       tx: {
-        lease: 60000, // ms of silence before a link is dropped, ROS default (Zenoh 10000)
-        keep_alive: 2, // messages per lease, one every 30 s, ROS default (Zenoh 4)
+        lease: 60000, // ms of silence before a link is dropped, ROS default
+        keep_alive: 2, // messages per lease, one every 30 s, ROS default
       },
     },
     shared_memory: {
       enabled: false, // ROS default, settings below unused while false
       transport_optimization: {
-        pool_size: 50331648, // bytes (48 MiB), ROS default (Zenoh 16 MiB)
-        message_size_threshold: 512, // min bytes to use shared memory, ROS default (Zenoh 3072)
+        pool_size: 50331648, // bytes (48 MiB), ROS default
+        message_size_threshold: 512, // min bytes to use shared memory, ROS default
       },
     },
   },
