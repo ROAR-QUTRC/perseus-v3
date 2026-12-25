@@ -1,5 +1,5 @@
 # Runs this machine's Zenoh router under `devenv up`.
-# routerConfig is a file name in software/ros_ws/src/network
+# routerConfig is a file name in software/networking
 {
   pkgs,
   config,
@@ -11,7 +11,7 @@
     exec = ''
       # rmw_zenohd needs this to start
       export AMENT_PREFIX_PATH="${pkgs.ros.rmw-zenoh-cpp}''${AMENT_PREFIX_PATH:+:$AMENT_PREFIX_PATH}"
-      export ZENOH_ROUTER_CONFIG_URI="${config.env.DEVENV_ROOT}/software/ros_ws/src/network/${routerConfig}"
+      export ZENOH_ROUTER_CONFIG_URI="${config.env.DEVENV_ROOT}/software/networking/${routerConfig}"
       exec ${pkgs.ros.rmw-zenoh-cpp}/lib/rmw_zenoh_cpp/rmw_zenohd
     '';
     restart = {

@@ -13,7 +13,8 @@
 
   scouting: {
     multicast: { enabled: false }, // no automatic LAN discovery, ROS default
-    gossip: { // share known nodes over existing connections
+    gossip: {
+      // share known nodes over existing connections
       enabled: true,
       target: { router: ["router", "peer"], peer: ["router"] }, // node types to send gossip to
       autoconnect: { router: [], peer: ["router", "peer"] }, // node types to connect to when discovered, [] is none
@@ -46,7 +47,8 @@
     },
   },
 
-  adminspace: { // router status over Zenoh, for monitoring
+  adminspace: {
+    // router status over Zenoh, for monitoring
     enabled: true,
     permissions: { read: true, write: false }, // write: false blocks remote config changes
   },

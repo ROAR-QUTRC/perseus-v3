@@ -17,18 +17,18 @@
 
   timestamping: { enabled: { router: true, peer: true, client: true } }, // required for transient_local topics
 
-  queries_default_timeout: 600000, // ms, includes service calls, ROS default 
+  queries_default_timeout: 600000, // ms, includes service calls, ROS default
 
   transport: {
     unicast: {
-      open_timeout: 60000, // ms to open a connection, ROS default 
-      accept_timeout: 60000, // ms to accept a connection, ROS default 
+      open_timeout: 60000, // ms to open a connection, ROS default
+      accept_timeout: 60000, // ms to accept a connection, ROS default
       accept_pending: 10000, // max connections mid handshake, ROS default
       max_sessions: 10000, // max open connections, ROS default
     },
     link: {
       tx: {
-        lease: 60000, // ms of silence before a link is dropped, ROS default 
+        lease: 60000, // ms of silence before a link is dropped, ROS default
         keep_alive: 2, // messages per lease, one every 30 s, ROS default
       },
     },
