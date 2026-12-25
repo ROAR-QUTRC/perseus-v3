@@ -49,9 +49,7 @@ set(THIS_PACKAGE_INCLUDE_DEPENDS
     builtin_interfaces
     sensor_msgs
     geometry_msgs
-    actuator_msgs
-    std_msgs
-    std_srvs)
+    actuator_msgs)
 
 # packages which must be present but aren't linked against
 set(THIS_PACKAGE_BUILD_DEPENDS backward_ros ament_cmake ament_cmake_python)
@@ -67,7 +65,8 @@ endforeach()
 # COMPILE (Executables)
 
 # Find all source files for the executables
-file(GLOB_RECURSE GENERIC_CONTROLLER_CODE_SOURCES src/generic_controller/*.cpp)
+file(GLOB_RECURSE GENERIC_CONTROLLER_CODE_SOURCES CONFIGURE_DEPENDS
+     src/generic_controller/*.cpp)
 
 # Add exec targets
 add_executable(generic_controller ${GENERIC_CONTROLLER_CODE_SOURCES})
@@ -106,6 +105,19 @@ install(
   OPTIONAL)
 
 if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  find_package(std_srvs REQUIRED)
+
+  # Each part of the controller gets its own test program
+  foreach(Part IN ITEMS controller_config runtime_message)
+    ament_add_gtest(test_${Part} test/test_${Part}.cpp
+                    src/generic_controller/${Part}.cpp)
+    target_include_directories(test_${Part}
+                               PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    ament_target_dependencies(test_${Part} ${THIS_PACKAGE_INCLUDE_DEPENDS}
+                              std_srvs)
+  endforeach()
+
   find_package(launch_testing_ament_cmake REQUIRED)
   add_launch_test(test/test_generic_controller.launch.py TIMEOUT 180 ENV
                   ROS_DOMAIN_ID=42 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST)
