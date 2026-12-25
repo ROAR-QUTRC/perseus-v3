@@ -14,7 +14,7 @@ let
 in
 {
   profiles = {
-    # Computes ctivated automatically by hostname
+    # Computes activated automatically by hostname
     hostname = {
       "medium-brain".extends = [ "primary" ];
       "autonomy-brain".extends = [ "payload" ];

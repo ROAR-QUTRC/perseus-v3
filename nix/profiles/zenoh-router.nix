@@ -9,7 +9,7 @@
 {
   processes.zenoh-router = {
     exec = ''
-      # rmw_zenohd needs this to start, and only the dev and prod shells set it
+      # rmw_zenohd needs this to start
       export AMENT_PREFIX_PATH="${pkgs.ros.rmw-zenoh-cpp}''${AMENT_PREFIX_PATH:+:$AMENT_PREFIX_PATH}"
       export ZENOH_ROUTER_CONFIG_URI="${config.env.DEVENV_ROOT}/software/ros_ws/src/network/${routerConfig}"
       exec ${pkgs.ros.rmw-zenoh-cpp}/lib/rmw_zenoh_cpp/rmw_zenohd
