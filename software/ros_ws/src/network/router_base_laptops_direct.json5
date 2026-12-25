@@ -1,0 +1,53 @@
+{
+  mode: "router",
+
+  connect: {
+    endpoints: ["tcp/192.168.2.12:7447"],
+    timeout_ms: { router: -1, peer: -1, client: 0 },
+    exit_on_failure: { router: false, peer: false, client: true },
+  },
+
+  listen: {
+    endpoints: ["tcp/[::]:7447"],
+  },
+
+  scouting: {
+    multicast: { enabled: false },
+    gossip: {
+      enabled: true,
+      target: { router: ["router", "peer"], peer: ["router"] },
+      autoconnect: { router: [], peer: ["router", "peer"] },
+    },
+  },
+
+  timestamping: { enabled: { router: true, peer: true, client: true } },
+
+  queries_default_timeout: 600000,
+
+  transport: {
+    unicast: {
+      open_timeout: 60000,
+      accept_timeout: 60000,
+      accept_pending: 10000,
+      max_sessions: 10000,
+    },
+    link: {
+      tx: {
+        lease: 60000,
+        keep_alive: 2,
+      },
+    },
+    shared_memory: {
+      enabled: false,
+      transport_optimization: {
+        pool_size: 50331648,
+        message_size_threshold: 512,
+      },
+    },
+  },
+
+  adminspace: {
+    enabled: true,
+    permissions: { read: true, write: false },
+  },
+}

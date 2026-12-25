@@ -1,26 +1,17 @@
-// Zenoh router: big-brain, the primary compute (192.168.2.12)
-//
-// Only values that differ from Zenoh's built-in defaults are set here: our endpoints,
-// plus the "ROS setting" values from rmw_zenoh's DEFAULT_RMW_ZENOH_ROUTER_CONFIG.json5.
-// Zenoh rejects unknown keys, so a misplaced key stops the router from starting.
 {
   mode: "router",
 
   connect: {
-    // Base station hub
     endpoints: ["tcp/192.168.2.10:7447"],
-    // Keep retrying forever, and keep running if the other router is down
     timeout_ms: { router: -1, peer: -1, client: 0 },
     exit_on_failure: { router: false, peer: false, client: true },
   },
 
   listen: {
-    // All interfaces, IPv4 and IPv6
     endpoints: ["tcp/[::]:7447"],
   },
 
   scouting: {
-    // Routers only connect to the endpoints listed above
     multicast: { enabled: false },
     gossip: {
       enabled: true,
@@ -29,15 +20,12 @@
     },
   },
 
-  // Required for transient_local (latched) topics such as /tf_static and /robot_description
   timestamping: { enabled: { router: true, peer: true, client: true } },
 
-  // 10 minutes, so slow services do not time out during launch
   queries_default_timeout: 600000,
 
   transport: {
     unicast: {
-      // Raised to cope with many nodes starting at once
       open_timeout: 60000,
       accept_timeout: 60000,
       accept_pending: 10000,
@@ -45,14 +33,12 @@
     },
     link: {
       tx: {
-        // Time (ms) before a silent link is declared dead
         lease: 60000,
         keep_alive: 2,
       },
     },
     shared_memory: {
       enabled: false,
-      // Only used if shared memory is enabled
       transport_optimization: {
         pool_size: 50331648,
         message_size_threshold: 512,
@@ -60,7 +46,6 @@
     },
   },
 
-  // Read-only monitoring
   adminspace: {
     enabled: true,
     permissions: { read: true, write: false },
